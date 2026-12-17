@@ -1,6 +1,11 @@
+from datetime import timedelta
+import os
+
 import pytest
 
 import pytest
+
+from app.core.security.jwt_gen import decode_token, generate_token
 
 pytestmark = [pytest.mark.auth, pytest.mark.api, pytest.mark.integration]
 
@@ -173,6 +178,98 @@ class TestAuthRoutesGetUsers:
     def test_get_user_by_id_without_auth(self, client, test_user):
         response = client.get(f"/api/auth/users/{test_user.id}")
         assert response.status_code == 401
+
+
+class TestAuthRoutesAuthorization:
+
+    @pytest.mark.parametrize(
+        "authorization",
+        ["Basic abc.def.ghi", "Bearer", "Bearer one two"],
+    )
+    def test_malformed_authorization_header_is_rejected(
+        self, client, authorization
+    ):
+        response = client.get(
+            "/api/auth/users/1",
+            headers={"Authorization": authorization},
+        )
+
+        assert response.status_code == 401
+        assert response.get_json()["error"] == (
+            "Invalid authorization header format"
+        )
+
+    def test_expired_access_token_is_rejected(self, client, test_user):
+        token = generate_token(
+            {"user_id": test_user.id, "username": test_user.username},
+            timedelta(seconds=-1),
+            os.environ["JWT_SECRET_KEY"],
+        )
+
+        response = client.get(
+            f"/api/auth/users/{test_user.id}",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+
+        assert response.status_code == 401
+        assert response.get_json()["error"] == "Token has expired"
+
+    def test_missing_jwt_secret_is_reported(self, client, monkeypatch):
+        monkeypatch.delenv("JWT_SECRET_KEY")
+
+        response = client.get(
+            "/api/auth/users/1",
+            headers={"Authorization": "Bearer token"},
+        )
+
+        assert response.status_code == 500
+        assert response.get_json()["error"] == (
+            "JWT_SECRET_KEY environment variable is not set"
+        )
+
+
+class TestAuthRoutesStreamToken:
+
+    def test_issue_stream_token_sets_scoped_httponly_cookie(
+        self, client, valid_jwt_token, test_user
+    ):
+        response = client.post(
+            "/api/auth/stream-token",
+            headers={"Authorization": f"Bearer {valid_jwt_token}"},
+        )
+
+        assert response.status_code == 200
+        assert response.get_json() == {"message": "Stream token issued"}
+        cookie = client.get_cookie("stream_token", path="/api/video")
+        assert cookie is not None
+        assert cookie.http_only is True
+        assert cookie.same_site == "Strict"
+        assert cookie.max_age == 3600
+        payload = decode_token(cookie.value)
+        assert payload["user_id"] == test_user.id
+        assert payload["username"] == test_user.username
+
+    def test_stream_token_reports_missing_secret(
+        self, client, valid_jwt_token, monkeypatch
+    ):
+        secret = os.environ["JWT_SECRET_KEY"]
+        getenv_calls = 0
+
+        def getenv(key, default=None):
+            nonlocal getenv_calls
+            if key == "JWT_SECRET_KEY":
+                getenv_calls += 1
+                return secret if getenv_calls == 1 else None
+            return default
+
+        monkeypatch.setattr(os, "getenv", getenv)
+        response = client.post(
+            "/api/auth/stream-token",
+            headers={"Authorization": f"Bearer {valid_jwt_token}"},
+        )
+
+        assert response.status_code == 500
+        assert response.get_json()["error"] == "JWT_SECRET_KEY is not set"
 
 
 class TestAuthRoutesDeleteUser:
