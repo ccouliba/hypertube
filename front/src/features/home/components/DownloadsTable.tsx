@@ -77,7 +77,11 @@ export const DownloadsTableView: React.FC<DownloadsTableViewProps> = ({
                 </TitleButton>
               </Td>
               <Td $center>
-                <StatusBadge $status={entry.status}>
+                <StatusBadge
+                  $status={entry.status}
+                  title={entry.error}
+                  role={entry.status === "error" ? "alert" : undefined}
+                >
                   {STATUS_LABELS[entry.status] ?? entry.status}
                 </StatusBadge>
               </Td>
