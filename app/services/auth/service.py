@@ -95,17 +95,6 @@ class AuthService:
             }
         }
 
-    def get_all_users(self) -> list[dict[str, Any]]:
-        """Get all users"""
-        users: list[User] = self.user_dao.get_all()
-        return [
-            {
-                "id": user.id,
-                "username": user.username,
-            }
-            for user in users
-        ]
-
     def get_user_by_id(
             self, user_id: int,
             base_url: str

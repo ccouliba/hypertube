@@ -120,12 +120,6 @@ class VideoDAO(ABC):
             self.model_class.download_status== DownloadStatus.COMPLETED
         ).all()
     
-    def get_downloading(self) -> list[Video]:
-        """Get all currently downloading videos"""
-        return self.model_class.query.filter(
-            self.model_class.download_status == DownloadStatus.DOWNLOADING
-        ).all()
-
     def get_active_downloads(self) -> list[Video]:
         """Get all downloads that have not completed yet."""
         return self.model_class.query.filter(

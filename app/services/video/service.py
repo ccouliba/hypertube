@@ -31,46 +31,13 @@ class VideoService(ABC):
         """Get content type for this service"""
         pass
 
-    def create_from_external(self, external_data: dict) -> Video:
-        """
-        Create video from external provider data
-        Args:
-            external_data: Data from YTS, EZTV, etc.
-        Returns:
-            Created video instance
-        """
-        video_data: dict = {
-            "title": external_data.get("title"),
-            "year": external_data.get("year"),
-            "rating": external_data.get("rating"),
-            "genres": external_data.get("genres"),
-            "synopsis": external_data.get("synopsis"),
-            "thumbnail": external_data.get("thumbnail"),
-            "large_cover": external_data.get("large_cover"),
-            "provider": external_data.get("provider"),
-            "external_id": str(external_data.get("id")),
-            "tmdb_id": external_data.get("tmdb_id"),
-            "torrents": external_data.get("torrents"),
-            "content_type": self.get_content_type(),
-        }
-        return self.dao.create(**video_data)
-    
     def get_by_id(self, video_id: int) -> Optional[Video]:
         """Get video by ID"""
         return self.dao.get_by_id(video_id)
     
-    def get_by_id_as_dict(self, video_id: int) -> Optional[dict]:
-        """Get video by ID as dictionary"""
-        video: Optional[Video] = self.get_by_id(video_id)
-        return video.to_dict() if video else None
-    
     def get_by_torrent_hash(self, torrent_hash: str) -> Optional[Video]:
         """Get video by torrent hash"""
         return self.dao.get_by_torrent_hash(torrent_hash)
-    
-    def get_by_title(self, title: str) -> list[Video]:
-        """Search videos by title"""
-        return self.dao.get_by_title(title)
         
     def get_all(self) -> list[dict]:
         """Get all videos as dictionaries"""

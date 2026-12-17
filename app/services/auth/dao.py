@@ -61,15 +61,6 @@ class UserDAO:
         return None    
 
     @staticmethod
-    def get_all() -> list[User]:
-        """
-        Get all users
-        Returns:
-            list of all users
-        """
-        return User.query.all()
-    
-    @staticmethod
     def get_by_id(user_id: int) -> Optional[User]:
         """
         Get a user by ID
