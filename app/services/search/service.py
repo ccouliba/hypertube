@@ -13,7 +13,7 @@ from app.services.video.movie.service import MovieService
 from app.services.video.tv_show.service import TVShowService
 from app.services.search.registry import provider_registry as Registry
 from app.core.configs import PROVIDERS_CONFIG, REDIS_CONFIG
-from app.core.errors.handlers import APIError
+from app.core.errors.handlers import ServiceError
 
 LOGGER = logging.getLogger(__name__)
 MAX_TOTAL: int = int(PROVIDERS_CONFIG["pagination"]["max_total_results"])
@@ -235,7 +235,7 @@ class SearchService:
         if not query or query.strip() == "":
             return self.get_popular(page, limit)
         if len(query.strip()) < 2:
-            raise APIError(400, "Search query must contain at least 2 characters")
+            raise ServiceError(400, "Search query must contain at least 2 characters")
         LOGGER.info(f"SearchService: Search query='{query}' page={page} limit={limit}")
         fetch_limit: int = min(MAX_TOTAL, limit * 4)
         external_data: dict = self.provider_registry.search_all(

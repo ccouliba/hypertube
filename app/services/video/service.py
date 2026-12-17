@@ -2,7 +2,7 @@
 import logging
 from flask import Response
 from abc import ABC, abstractmethod
-from typing import Optional
+from typing import Callable, Optional, TypeVar
 from app.services.video.models import (
     Video,
     ContentType,
@@ -11,10 +11,11 @@ from app.services.video.models import (
 from app.services.video.dao import VideoDAO
 from app.services.streaming import StreamingService
 from app.services.torrent import TorrentService, torrent_service as _torrent_service
-from app.core.errors.handlers import APIError
+from app.core.errors.handlers import DatabaseError, ServiceError
 from app.core.errors.messages import ERROR_MESSAGES
 
 LOGGER = logging.getLogger(__name__)
+T = TypeVar("T")
 
 
 class VideoService(ABC):
@@ -25,6 +26,12 @@ class VideoService(ABC):
         self.torrent_manager: TorrentService = _torrent_service
         self.streaming: StreamingService = StreamingService()
         LOGGER.info(f"{self.__class__.__name__}: initialized")
+
+    def _call_dao(self, operation: Callable[[], T]) -> T:
+        try:
+            return operation()
+        except DatabaseError as error:
+            raise ServiceError(500, "Database error") from error
     
     @abstractmethod
     def get_content_type(self) -> ContentType:
@@ -33,22 +40,52 @@ class VideoService(ABC):
 
     def get_by_id(self, video_id: int) -> Optional[Video]:
         """Get video by ID"""
-        return self.dao.get_by_id(video_id)
+        return self._call_dao(lambda: self.dao.get_by_id(video_id))
     
     def get_by_torrent_hash(self, torrent_hash: str) -> Optional[Video]:
         """Get video by torrent hash"""
-        return self.dao.get_by_torrent_hash(torrent_hash)
+        return self._call_dao(
+            lambda: self.dao.get_by_torrent_hash(torrent_hash)
+        )
         
     def get_all(self) -> list[dict]:
         """Get all videos as dictionaries"""
-        videos = self.dao.get_all()
+        videos = self._call_dao(lambda: self.dao.get_all())
         return [video.to_dict() for video in videos]
+
+    def _get_video_or_raise(self, video_id: int) -> Video:
+        """Get a video or raise the standard not-found error."""
+        video: Optional[Video] = self._call_dao(
+            lambda: self.dao.get_by_id(video_id)
+        )
+        if not video:
+            raise ServiceError(404, ERROR_MESSAGES["VIDEO_NOT_FOUND"])
+        return video
+
+    def _update_download_state(
+        self,
+        video_id: int,
+        status: Optional[DownloadStatus],
+        **data,
+    ) -> Optional[Video]:
+        """Update a video and optionally change its download status."""
+        video: Optional[Video] = self._call_dao(
+            lambda: self.dao.get_by_id(video_id)
+        )
+        if not video:
+            return None
+        update_data: dict = dict(data)
+        if status is not None:
+            update_data["download_status"] = status
+        return self._call_dao(
+            lambda: self.dao.update(video, **update_data)
+        )
 
     def update_download_progress(
         self,
         video_id: int,
         progress: float,
-        status: DownloadStatus = None
+        status: Optional[DownloadStatus] = None
     ) -> Video:
         """
         Update download progress
@@ -59,13 +96,14 @@ class VideoService(ABC):
         Returns:
             Updated video
         """
-        video: Optional[Video] = self.dao.get_by_id(video_id)
-        if not video:
-            raise APIError(404, ERROR_MESSAGES["VIDEO_NOT_FOUND"])
-        update_data: dict = {"download_progress": progress}
-        if status:
-            update_data["download_status"] = status
-        return self.dao.update(video, **update_data)
+        updated: Optional[Video] = self._update_download_state(
+            video_id,
+            status,
+            download_progress=progress,
+        )
+        if not updated:
+            raise ServiceError(404, ERROR_MESSAGES["VIDEO_NOT_FOUND"])
+        return updated
     
     def complete_download(
         self,
@@ -80,47 +118,53 @@ class VideoService(ABC):
         Returns:
             Updated video
         """
-        video: Optional[Video] = self.dao.get_by_id(video_id)
-        if not video:
-            raise APIError(404, ERROR_MESSAGES["VIDEO_NOT_FOUND"])
-        return self.dao.update(
-            video,
+        updated: Optional[Video] = self._update_download_state(
+            video_id,
+            DownloadStatus.COMPLETED,
             file_path=file_path,
-            download_status=DownloadStatus.COMPLETED,
             download_progress=100.0
         )
+        if not updated:
+            raise ServiceError(404, ERROR_MESSAGES["VIDEO_NOT_FOUND"])
+        return updated
     
     def update(self, video_id: int, data: dict) -> Optional[dict]:
         """Update a video"""
-        video: Optional[Video] = self.dao.get_by_id(video_id)
+        video: Optional[Video] = self._call_dao(
+            lambda: self.dao.get_by_id(video_id)
+        )
         if not video:
             return None
-        updated_video: Optional[Video] = self.dao.update(video, **data)
+        updated_video: Optional[Video] = self._call_dao(
+            lambda: self.dao.update(video, **data)
+        )
         return updated_video.to_dict() if updated_video else None
     
     def delete(self, video_id: int) -> bool:
         """Delete a video"""
-        video: Optional[Video] = self.dao.get_by_id(video_id)
+        video: Optional[Video] = self._call_dao(
+            lambda: self.dao.get_by_id(video_id)
+        )
         if not video:
             LOGGER.warning(f"{self.__class__.__name__}: Delete: video_id={video_id} not found (already deleted?)")
             return False
         LOGGER.info(f"{self.__class__.__name__}: Deleting video: video_id={video_id} title='{video.title}'")
-        self.dao.delete(video)
+        self._call_dao(lambda: self.dao.delete(video))
         return True
     
     def get_downloaded(self) -> list[Video]:
         """Get all downloaded videos"""
-        return self.dao.get_downloaded()
+        return self._call_dao(lambda: self.dao.get_downloaded())
     
     def get_statistics(self) -> dict:
         """Get statistics"""
-        return self.dao.get_statistics()
+        return self._call_dao(lambda: self.dao.get_statistics())
 
     def get_active_downloads(self) -> list[Video]:
         """Get videos that are currently downloading or paused.
         Used by the front-end to restore the Downloads panel after a full refresh.
         """
-        return self.dao.get_active_downloads()
+        return self._call_dao(lambda: self.dao.get_active_downloads())
     
     def start_download(self, data: dict) -> dict:
         """Start video download via Celery"""
@@ -140,7 +184,9 @@ class VideoService(ABC):
             "content_type": self.get_content_type(),
             "last_watched": None
         }
-        video: Video = self.dao.create(**video_data)
+        video: Video = self._call_dao(
+            lambda: self.dao.create(**video_data)
+        )
         LOGGER.info(f"{self.__class__.__name__}: Starting download: content_type={self.get_content_type().value} title='{video.title}' hash={data.get('torrent_hash')} video_id={video.id}")
         from app.tasks.downloads import start_torrent_download
         try:
@@ -152,8 +198,8 @@ class VideoService(ABC):
             )
         except Exception as e:
             LOGGER.exception("%s: Failed to enqueue download task", self.__class__.__name__)
-            self.dao.delete(video)
-            raise APIError(503, ERROR_MESSAGES["SERVICE_UNAVAILABLE"])
+            self._call_dao(lambda: self.dao.delete(video))
+            raise ServiceError(503, ERROR_MESSAGES["SERVICE_UNAVAILABLE"])
         return {
             "message": "Download started",
             "video_id": video.id,
@@ -163,7 +209,9 @@ class VideoService(ABC):
     
     def get_download_status(self, video_id: int) -> Optional[dict]:
         """Get download status"""
-        video: Optional[Video] = self.dao.get_by_id(video_id)
+        video: Optional[Video] = self._call_dao(
+            lambda: self.dao.get_by_id(video_id)
+        )
         if not video or not video.selected_torrent_hash:
             return None
         torrent_status: dict = self.torrent_manager.get_download_status(video.selected_torrent_hash)
@@ -176,23 +224,27 @@ class VideoService(ABC):
     
     def pause_download(self, video_id: int) -> Optional[dict]:
         """Pause download"""
-        video: Optional[Video] = self.dao.get_by_id(video_id)
+        video: Optional[Video] = self._call_dao(
+            lambda: self.dao.get_by_id(video_id)
+        )
         if not video or not video.selected_torrent_hash:
             return None
         success: bool = self.torrent_manager.pause_download(video.selected_torrent_hash)
         LOGGER.debug("%s: pause_download video_id=%s %s", self.__class__.__name__, video_id, "ok" if success else "failed")
         if success:
-            self.dao.update(video, download_status=DownloadStatus.PAUSED)
+            self._update_download_state(video_id, DownloadStatus.PAUSED)
         return {"message": "Download paused" if success else "Failed to pause", "success": success}
     
     def resume_download(self, video_id: int) -> Optional[dict]:
         """Resume download"""
-        video: Optional[Video] = self.dao.get_by_id(video_id)
+        video: Optional[Video] = self._call_dao(
+            lambda: self.dao.get_by_id(video_id)
+        )
         if not video:
             return None
         success: bool = self.torrent_manager.resume_download(video.selected_torrent_hash)
         if success:
-            self.dao.update(video, download_status=DownloadStatus.DOWNLOADING)
+            self._update_download_state(video_id, DownloadStatus.DOWNLOADING)
         return {
             "message": "Download resumed" if success else "Failed to resume",
             "success": success,
@@ -202,19 +254,17 @@ class VideoService(ABC):
         """
         Validate that a video is ready for streaming and return its absolute file path.
         Raises:
-            APIError 404: video not found, not in a streamable state, or file path unresolvable.
+            ServiceError 404: video not found, not in a streamable state, or file path unresolvable.
         """
-        video: Optional[Video] = self.dao.get_by_id(video_id)
-        if not video:
-            raise APIError(404, ERROR_MESSAGES["VIDEO_NOT_FOUND"])
+        video: Video = self._get_video_or_raise(video_id)
         streamable_statuses: tuple = (DownloadStatus.DOWNLOADING, DownloadStatus.COMPLETED)
         if video.download_status not in streamable_statuses:
-            raise APIError(404, ERROR_MESSAGES["VIDEO_NOT_STREAMABLE"])
+            raise ServiceError(404, ERROR_MESSAGES["VIDEO_NOT_STREAMABLE"])
         file_path: Optional[str] = video.file_path
         if not file_path and video.selected_torrent_hash:
             file_path = self.torrent_manager.get_video_file(video.selected_torrent_hash)
         if not file_path:
-            raise APIError(404, ERROR_MESSAGES["VIDEO_FILE_NOT_FOUND"])
+            raise ServiceError(404, ERROR_MESSAGES["VIDEO_FILE_NOT_FOUND"])
         return file_path
 
     def stream_video(
@@ -226,8 +276,8 @@ class VideoService(ABC):
         Stream a video file via Flask (FFmpeg fallback for non-native formats).
         For native formats (mp4/webm/ogg), prefer the nginx X-Accel-Redirect path.
         Raises:
-            APIError 404: video not found, not ready, or file missing.
-            APIError 503: not enough data downloaded yet.
+            ServiceError 404: video not found, not ready, or file missing.
+            ServiceError 503: not enough data downloaded yet.
         """
         file_path: str = self.get_file_path_for_streaming(video_id)
         return self.streaming.stream(file_path, range_header)

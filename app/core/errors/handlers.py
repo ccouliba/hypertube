@@ -19,6 +19,43 @@ ERRORS: dict[int, str] = {
 }
 
 
+class DatabaseError(Exception):
+    """Technical database error raised by the data-access layer."""
+
+
+class ServiceError(Exception):
+    """Business error raised by a service before HTTP serialization."""
+
+    def __init__(
+        self,
+        status_code: int = 400,
+        message: str | None = None,
+    ) -> None:
+        self.status_code = status_code
+        self.message = message or ERRORS.get(
+            status_code,
+            "An error occurred",
+        )
+        super().__init__(self.message)
+
+
+def handle_database_error(error: DatabaseError) -> Response:
+    """Serialize an uncaught database error as a generic server error."""
+    LOGGER.exception("Database error: %s", error)
+    return jsonify({
+        "error": ERRORS[500],
+        "status_code": 500,
+    }), 500
+
+
+def handle_service_error(error: ServiceError) -> Response:
+    """Serialize a service error into the same API response shape."""
+    return jsonify({
+        "error": error.message,
+        "status_code": error.status_code,
+    }), error.status_code
+
+
 class APIError(HTTPException):
     """Custom HTTP error raised anywhere in the application and handled globally."""
 

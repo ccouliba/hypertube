@@ -6,7 +6,7 @@ from flask_smorest import Blueprint
 from app.services import AuthService
 from app.api.decorators.require_auth import require_auth
 from app.core.configs import AUTH_CONFIG
-from app.core.errors import APIError
+from app.core.errors import APIError, ServiceError
 from app.core.security import limiter
 from app.core.security.jwt_gen import generate_token
 from app.schemas import (
@@ -70,8 +70,10 @@ def refresh() -> Response:
     raw_token: str = request.cookies.get(_COOKIE_NAME, "")
     try:
         result: dict = auth_service.refresh_access_token(raw_token)
-    except APIError as e:
-        response: Response = make_response({"message": e.message}, e.code)
+    except (APIError, ServiceError) as e:
+        status_code = getattr(e, "code", getattr(e, "status_code", 500))
+        message = getattr(e, "message", "An error occurred")
+        response: Response = make_response({"message": message}, status_code)
         _clear_refresh_cookie(response)
         return response
     new_raw_refresh: str = result.pop("raw_refresh_token")

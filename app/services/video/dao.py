@@ -5,13 +5,12 @@ from typing import (Optional, Type)
 from datetime import (datetime, timedelta)
 from abc import ABC
 from sqlalchemy import func, or_, select
-from sqlalchemy.exc import SQLAlchemyError
 from app.db.session import db
+from app.db.dao import commit_or_raise
 from app.services.video.models import (
     Video,
     DownloadStatus
 )
-from app.core.errors.handlers import APIError
 
 LOGGER: logging.Logger = logging.getLogger(__name__)
 
@@ -36,12 +35,7 @@ class VideoDAO(ABC):
         """
         video: Video = self.model_class(**kwargs)
         db.session.add(video)
-        try:
-            db.session.commit()
-        except SQLAlchemyError as e:
-            db.session.rollback()
-            LOGGER.exception("VideoDAO.create: DB error")
-            raise APIError(500, "Database error")
+        commit_or_raise("VideoDAO.create")
         return video
 
     def get_by_id(self, video_id: int) -> Optional[Video]:
@@ -98,12 +92,7 @@ class VideoDAO(ABC):
         for key, value in kwargs.items():
             if hasattr(video, key):
                 setattr(video, key, value)
-        try:
-            db.session.commit()
-        except SQLAlchemyError as e:
-            db.session.rollback()
-            LOGGER.exception("VideoDAO.update: DB error")
-            raise APIError(500, "Database error")
+        commit_or_raise("VideoDAO.update")
         return video
     
     def delete(self, video: Video) -> None:
@@ -113,12 +102,7 @@ class VideoDAO(ABC):
             video: Video instance to delete
         """
         db.session.delete(video)
-        try:
-            db.session.commit()
-        except SQLAlchemyError as e:
-            db.session.rollback()
-            LOGGER.exception("VideoDAO.delete: DB error")
-            raise APIError(500, "Database error")
+        commit_or_raise("VideoDAO.delete")
     
     def get_downloaded(self) -> list[Video]:
         """Get all completed downloads"""
@@ -181,10 +165,5 @@ class VideoDAO(ABC):
                     LOGGER.warning(f"VideoDAO.cleanup_old_videos: could not delete file {video.file_path}: {e}")
             db.session.delete(video)
             count += 1
-        try:
-            db.session.commit()
-        except SQLAlchemyError as e:
-            db.session.rollback()
-            LOGGER.exception("VideoDAO.cleanup_old_videos: DB error")
-            raise APIError(500, "Database error")
+        commit_or_raise("VideoDAO.cleanup_old_videos")
         return count

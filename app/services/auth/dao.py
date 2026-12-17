@@ -1,10 +1,9 @@
 import logging
 from typing import Optional
 from sqlalchemy import select, update
-from sqlalchemy.exc import SQLAlchemyError
 from app.db.session import db
+from app.db.dao import commit_or_raise
 from app.services.auth.models import User, RefreshToken
-from app.core.errors.handlers import APIError
 
 LOGGER: logging.Logger = logging.getLogger(__name__)
 
@@ -38,12 +37,7 @@ class UserDAO:
         )
         user.set_password(password)
         db.session.add(user)
-        try:
-            db.session.commit()
-        except SQLAlchemyError as e:
-            db.session.rollback()
-            LOGGER.exception("UserDAO.create: DB error")
-            raise APIError(500, "Database error")
+        commit_or_raise("UserDAO.create")
         return user
        
     @staticmethod
@@ -129,12 +123,7 @@ class UserDAO:
         Returns:
             User: Updated user
         """
-        try:
-            db.session.commit()
-        except SQLAlchemyError as e:
-            db.session.rollback()
-            LOGGER.exception("UserDAO.update: DB error")
-            raise APIError(500, "Database error")
+        commit_or_raise("UserDAO.update")
         return user
     
     @staticmethod
@@ -145,12 +134,7 @@ class UserDAO:
             user: User to delete
         """
         db.session.delete(user)
-        try:
-            db.session.commit()
-        except SQLAlchemyError as e:
-            db.session.rollback()
-            LOGGER.exception("UserDAO.delete: DB error")
-            raise APIError(500, "Database error")
+        commit_or_raise("UserDAO.delete")
 
 
 class RefreshTokenDAO:
@@ -161,12 +145,7 @@ class RefreshTokenDAO:
         """Persist a new refresh token and return the (model, raw_token) pair"""
         token, raw = RefreshToken.generate(user_id, expires_days)
         db.session.add(token)
-        try:
-            db.session.commit()
-        except SQLAlchemyError as e:
-            db.session.rollback()
-            LOGGER.exception("RefreshTokenDAO.create: DB error")
-            raise APIError(500, "Database error")
+        commit_or_raise("RefreshTokenDAO.create")
         return token, raw
 
     @staticmethod
@@ -183,12 +162,7 @@ class RefreshTokenDAO:
     def revoke(token: RefreshToken) -> None:
         """Mark a single token as revoked"""
         token.revoked = True
-        try:
-            db.session.commit()
-        except SQLAlchemyError as e:
-            db.session.rollback()
-            LOGGER.exception("RefreshTokenDAO.revoke: DB error")
-            raise APIError(500, "Database error")
+        commit_or_raise("RefreshTokenDAO.revoke")
 
     @staticmethod
     def revoke_all_for_user(user_id: int) -> None:
@@ -202,9 +176,4 @@ class RefreshTokenDAO:
             .values(revoked=True)
         )
         db.session.execute(statement)
-        try:
-            db.session.commit()
-        except SQLAlchemyError as e:
-            db.session.rollback()
-            LOGGER.exception("RefreshTokenDAO.revoke_all_for_user: DB error")
-            raise APIError(500, "Database error")
+        commit_or_raise("RefreshTokenDAO.revoke_all_for_user")

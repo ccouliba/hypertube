@@ -1,7 +1,7 @@
-from typing import Any, Optional
+from typing import Any, Callable, Optional, TypeVar
 from datetime import timedelta
 import logging
-from app.core.errors.handlers import APIError
+from app.core.errors.handlers import DatabaseError, ServiceError
 from app.core.errors.messages import ERROR_MESSAGES
 from app.core.security.jwt_gen import generate_token
 from app.core.configs import AUTH_CONFIG
@@ -9,6 +9,7 @@ from app.services.auth.models import RefreshToken, User
 from app.services.auth.dao import UserDAO, RefreshTokenDAO
 
 LOGGER: logging.Logger = logging.getLogger(__name__)
+T = TypeVar("T")
 
 
 class AuthService:
@@ -18,6 +19,12 @@ class AuthService:
         self.user_dao: UserDAO = UserDAO()
         self.refresh_token_dao: RefreshTokenDAO = RefreshTokenDAO()
         LOGGER.info(f"{self.__class__.__name__}: initialized")
+
+    def _call_dao(self, operation: Callable[[], T]) -> T:
+        try:
+            return operation()
+        except DatabaseError as error:
+            raise ServiceError(500, "Database error") from error
     
     def register_user(
             self,
@@ -30,19 +37,25 @@ class AuthService:
         Returns:
             Success message with user info
         Raises:
-            APIError: If username or email already exists
+            ServiceError: If username or email already exists
         """
-        if self.user_dao.exists_by_username(data["username"]):
-            raise APIError(
+        if self._call_dao(
+            lambda: self.user_dao.exists_by_username(data["username"])
+        ):
+            raise ServiceError(
                 status_code=409, 
                 message=ERROR_MESSAGES["USERNAME_EXISTS"]
             )
-        if self.user_dao.exists_by_email(data["email"]):
-            raise APIError(
+        if self._call_dao(
+            lambda: self.user_dao.exists_by_email(data["email"])
+        ):
+            raise ServiceError(
                 status_code=409,
                 message=ERROR_MESSAGES["EMAIL_EXISTS"]
             )
-        user: User = self.user_dao.create(**data)
+        user: User = self._call_dao(
+            lambda: self.user_dao.create(**data)
+        )
         LOGGER.info(f"AuthService: User registered: username={user.username}")
         return {
             "message": "User registered successfully",
@@ -63,23 +76,27 @@ class AuthService:
         Returns:
             Success message with user info and JWT token
         Raises:
-            APIError: If credentials are invalid
+            ServiceError: If credentials are invalid
         """
-        user: User = self.user_dao.authenticate(
-            username=data["username"],
-            password=data["password"],
+        user: User = self._call_dao(
+            lambda: self.user_dao.authenticate(
+                username=data["username"],
+                password=data["password"],
+            )
         )
         if not user:
             LOGGER.warning(f"AuthService: Failed login attempt for username='{data.get('username')}'")
-            raise APIError(
+            raise ServiceError(
                 status_code=401,
                 message=ERROR_MESSAGES["INVALID_CREDENTIALS"]
             )
         LOGGER.info(f"AuthService: User authenticated: username={user.username} id={user.id}")
         access_token: str = self.generate_jwt_token(user)
-        _, raw_refresh = self.refresh_token_dao.create(
-            user_id=user.id,
-            expires_days=AUTH_CONFIG["jwt"]["refresh_token_expires_days"],
+        _, raw_refresh = self._call_dao(
+            lambda: self.refresh_token_dao.create(
+                user_id=user.id,
+                expires_days=AUTH_CONFIG["jwt"]["refresh_token_expires_days"],
+            )
         )
         return {
             "message": "Login successful",
@@ -107,11 +124,11 @@ class AuthService:
         Returns:
             User data
         Raises:
-            APIError: If user not found
+            ServiceError: If user not found
         """
-        user: User = self.user_dao.get_by_id(user_id)
+        user: User = self._call_dao(lambda: self.user_dao.get_by_id(user_id))
         if not user:
-            raise APIError(
+            raise ServiceError(
                 status_code=404,
                 message=ERROR_MESSAGES["USER_NOT_FOUND"]
             )
@@ -132,15 +149,15 @@ class AuthService:
         Returns:
             Success message
         Raises:
-            APIError: If user not found
+            ServiceError: If user not found
         """
-        user: User = self.user_dao.get_by_id(user_id)
+        user: User = self._call_dao(lambda: self.user_dao.get_by_id(user_id))
         if not user:
-            raise APIError(
+            raise ServiceError(
                 status_code=404,
                 message=ERROR_MESSAGES["USER_NOT_FOUND"]
             )
-        self.user_dao.delete(user)
+        self._call_dao(lambda: self.user_dao.delete(user))
         return {"message": "User deleted successfully"}
 
     def update_user_by_id(
@@ -156,35 +173,39 @@ class AuthService:
         Returns:
             Success message with updated user info
         Raises:
-            APIError: If user not found or validation fails
+            ServiceError: If user not found or validation fails
         """
-        user: User = self.user_dao.get_by_id(user_id)
+        user: User = self._call_dao(lambda: self.user_dao.get_by_id(user_id))
         if not user:
-            raise APIError(
+            raise ServiceError(
                 status_code=404,
                 message=ERROR_MESSAGES["USER_NOT_FOUND"]
             )
         if "username" in data and data["username"] != user.username:
-            if self.user_dao.exists_by_username(data["username"]):
-                raise APIError(
+            if self._call_dao(
+                lambda: self.user_dao.exists_by_username(data["username"])
+            ):
+                raise ServiceError(
                     status_code=409,
                     message=ERROR_MESSAGES["USERNAME_EXISTS"]
                 )
         if "email" in data and data["email"] != user.email:
-            if self.user_dao.exists_by_email(data["email"]):
-                raise APIError(
+            if self._call_dao(
+                lambda: self.user_dao.exists_by_email(data["email"])
+            ):
+                raise ServiceError(
                     status_code=409,
                     message=ERROR_MESSAGES["EMAIL_EXISTS"]
                 )
         if "language" in data and data["language"] != user.language:
             if data["language"] not in AUTH_CONFIG["supported_languages"]:
-                raise APIError(
+                raise ServiceError(
                     status_code=400,
                     message=ERROR_MESSAGES["UNSUPPORTED_LANGUAGE"]
                 )
         for field, value in data.items():
             setattr(user, field, value)
-        self.user_dao.update(user)
+        self._call_dao(lambda: self.user_dao.update(user))
         return {
             "message": "User updated successfully",
             "user": {
@@ -207,7 +228,7 @@ class AuthService:
         """
         secret_key: str = AUTH_CONFIG["jwt"]["secret_key"]
         if not secret_key:
-            raise APIError(500, "JWT secret key is not configured")
+            raise ServiceError(500, "JWT secret key is not configured")
         payload: dict[str, Any] = {
             "user_id": user.id,
             "username": user.username,
@@ -228,23 +249,29 @@ class AuthService:
         Returns:
             dict with access_token and new raw_refresh_token
         Raises:
-            APIError 401 if token is missing, invalid, expired, or revoked
+            ServiceError 401 if token is missing, invalid, expired, or revoked
         """
         if not raw_token:
-            raise APIError(status_code=401, message=ERROR_MESSAGES["UNAUTHORIZED"])
-        token: RefreshToken = self.refresh_token_dao.get_by_raw(raw_token)
+            raise ServiceError(status_code=401, message=ERROR_MESSAGES["UNAUTHORIZED"])
+        token: RefreshToken = self._call_dao(
+            lambda: self.refresh_token_dao.get_by_raw(raw_token)
+        )
         if not token or not token.is_valid():
             LOGGER.warning("AuthService: Refresh token invalid or expired")
-            raise APIError(status_code=401, message=ERROR_MESSAGES["UNAUTHORIZED"])
-        user: User = self.user_dao.get_by_id(token.user_id)
+            raise ServiceError(status_code=401, message=ERROR_MESSAGES["UNAUTHORIZED"])
+        user: User = self._call_dao(
+            lambda: self.user_dao.get_by_id(token.user_id)
+        )
         if not user:
             LOGGER.warning(f"AuthService: Refresh token references unknown user_id={token.user_id}")
-            raise APIError(status_code=401, message=ERROR_MESSAGES["UNAUTHORIZED"])
-        self.refresh_token_dao.revoke(token)
+            raise ServiceError(status_code=401, message=ERROR_MESSAGES["UNAUTHORIZED"])
+        self._call_dao(lambda: self.refresh_token_dao.revoke(token))
         LOGGER.debug(f"AuthService: Refresh token rotated for user_id={user.id}")
-        _, new_raw_refresh = self.refresh_token_dao.create(
-            user_id=user.id,
-            expires_days=AUTH_CONFIG["jwt"]["refresh_token_expires_days"],
+        _, new_raw_refresh = self._call_dao(
+            lambda: self.refresh_token_dao.create(
+                user_id=user.id,
+                expires_days=AUTH_CONFIG["jwt"]["refresh_token_expires_days"],
+            )
         )
         return {
             "access_token": self.generate_jwt_token(user),
@@ -270,7 +297,9 @@ class AuthService:
             Success message
         """
         if raw_token:
-            token: Optional[RefreshToken] = self.refresh_token_dao.get_by_raw(raw_token)
+            token: Optional[RefreshToken] = self._call_dao(
+                lambda: self.refresh_token_dao.get_by_raw(raw_token)
+            )
             if token:
-                self.refresh_token_dao.revoke(token)
+                self._call_dao(lambda: self.refresh_token_dao.revoke(token))
         return {"message": "Logged out successfully"}

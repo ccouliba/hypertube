@@ -13,8 +13,12 @@ from app.core.configs import APP_CONFIG
 from app.core.security import (define_CORS, limiter)
 from app.core.errors import (
     APIError,
+    DatabaseError,
+    ServiceError,
     handle_api_error as api_error,
+    handle_database_error as database_error,
     handle_http_exception as http_error,
+    handle_service_error as service_error,
     handle_unhandled_exception as unhandled_error,
 )
 from app.api import (
@@ -82,6 +86,8 @@ def create_app(config_name: str = "dev") -> Flask:
     def _register_error_handlers(app: Flask) -> None:
         """Define and register global error handlers"""
         app.register_error_handler(APIError, api_error)
+        app.register_error_handler(ServiceError, service_error)
+        app.register_error_handler(DatabaseError, database_error)
         app.register_error_handler(HTTPException, http_error)
         app.register_error_handler(Exception, unhandled_error)
 

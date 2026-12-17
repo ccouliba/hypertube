@@ -15,7 +15,7 @@ import logging
 from pathlib import Path
 from typing import (Optional, Generator)
 from flask import Response
-from app.core.errors.handlers import APIError
+from app.core.errors.handlers import ServiceError
 from app.core.errors.messages import ERROR_MESSAGES
 
 LOGGER: logging.Logger = logging.getLogger(__name__)
@@ -36,7 +36,7 @@ def resolve_download_path(file_path: str) -> Path:
     try:
         resolved.relative_to(DOWNLOADS_ROOT)
     except ValueError as exc:
-        raise APIError(500, "Unexpected file location") from exc
+        raise ServiceError(500, "Unexpected file location") from exc
     return resolved
 
 
@@ -60,20 +60,20 @@ class StreamingService:
         Returns:
             A Flask Response (206 partial or 200 full).
         Raises:
-            APIError 404: file does not exist.
-            APIError 503: not enough data downloaded yet.
+            ServiceError 404: file does not exist.
+            ServiceError 503: not enough data downloaded yet.
         """
         file_path = str(resolve_download_path(file_path))
         if not os.path.exists(file_path):
             LOGGER.warning(f"StreamingService: file not found on disk: {file_path}")
-            raise APIError(404, ERROR_MESSAGES["VIDEO_FILE_NOT_ON_DISK"])
+            raise ServiceError(404, ERROR_MESSAGES["VIDEO_FILE_NOT_ON_DISK"])
         file_size_bytes: int = os.path.getsize(file_path)
         if file_size_bytes < MIN_STREAMABLE_BYTES:
             LOGGER.warning(
                 f"StreamingService: not enough data yet ({file_size_bytes // (1024*1024)} MB "
                 f"< {MIN_STREAMABLE_BYTES // (1024*1024)} MB): {file_path}"
             )
-            raise APIError(503, ERROR_MESSAGES["VIDEO_STILL_DOWNLOADING"])
+            raise ServiceError(503, ERROR_MESSAGES["VIDEO_STILL_DOWNLOADING"])
         ext: str = Path(file_path).suffix.lower()
         LOGGER.info(
             f"StreamingService: {'Range' if range_header else 'full'} request for {Path(file_path).name} "
@@ -157,7 +157,7 @@ class StreamingService:
             end = min(end, file_size - 1)
             return start, end
         except (ValueError, IndexError):
-            raise APIError(400, f"Invalid Range header: {range_header!r}")
+            raise ServiceError(400, f"Invalid Range header: {range_header!r}")
 
     @staticmethod
     def _read_chunks(
