@@ -37,7 +37,6 @@ assert app.app.APP_CONFIG["app"]["url"] == "http://loaded-before-config"
         "JWT_SECRET_KEY": "test-secret-key",
         "DOWNLOAD_DIR": "/tmp/test-downloads",
     }
-
     result = subprocess.run(
         [sys.executable, "-c", script],
         cwd=project_root,
@@ -46,5 +45,4 @@ assert app.app.APP_CONFIG["app"]["url"] == "http://loaded-before-config"
         text=True,
         check=False,
     )
-
     assert result.returncode == 0, result.stderr

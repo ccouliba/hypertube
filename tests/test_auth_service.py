@@ -84,7 +84,6 @@ class TestAuthServiceUpdateUser:
             test_user.id,
             {"firstname": "Updated", "language": "fr"},
         )
-
         assert result == {
             "message": "User updated successfully",
             "user": {
@@ -109,10 +108,8 @@ class TestAuthServiceUpdateUser:
     ):
         exists = Mock(return_value=True)
         monkeypatch.setattr(auth_service.user_dao, dao_method, exists)
-
         with pytest.raises(APIError) as error:
             auth_service.update_user_by_id(test_user.id, {field: value})
-
         assert error.value.code == 409
         exists.assert_called_once_with(value)
 
@@ -122,13 +119,11 @@ class TestAuthServiceUpdateUser:
                 test_user.id,
                 {"language": "de"},
             )
-
         assert error.value.code == 400
 
     def test_update_missing_user_returns_not_found(self, auth_service):
         with pytest.raises(APIError) as error:
             auth_service.update_user_by_id(9999, {"firstname": "Missing"})
-
         assert error.value.code == 404
 
 
@@ -158,7 +153,6 @@ class TestAuthServiceJWTToken:
     def test_jwt_contains_user_id(self, auth_service, test_user):
         token = auth_service.generate_jwt_token(test_user)
         payload = decode_token(token)
-
         assert payload["user_id"] == test_user.id
         assert payload["username"] == test_user.username
 

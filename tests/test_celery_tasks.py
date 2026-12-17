@@ -24,14 +24,12 @@ class TestStartTorrentDownload:
             "apply_async",
             schedule_monitor,
         )
-
         result = download_tasks.start_torrent_download.run(
             "magnet:?xt=urn:btih:hash",
             "hash",
             12,
             "movie",
         )
-
         assert result == {
             "status": "started",
             "torrent_url": "magnet:?xt=urn:btih:hash",
@@ -55,14 +53,12 @@ class TestStartTorrentDownload:
         retry = Mock()
         monkeypatch.setattr(download_tasks, "torrent_service", torrent)
         monkeypatch.setattr(download_tasks.start_torrent_download, "retry", retry)
-
         result = download_tasks.start_torrent_download.run(
             "magnet:?xt=urn:btih:hash",
             "hash",
             12,
             "movie",
         )
-
         assert result is None
         retry.assert_called_once()
         assert retry.call_args.kwargs["exc"].args == ("qBittorrent unavailable",)
@@ -93,14 +89,12 @@ class TestMonitorTorrentStatus:
             "apply_async",
             schedule_monitor,
         )
-
         result = download_tasks.monitor_torrent_status.run(
             "hash",
             12,
             "movie",
             attempt=2,
         )
-
         assert result == status
         video_service.update_download_progress.assert_called_once_with(
             12,
@@ -138,13 +132,11 @@ class TestMonitorTorrentStatus:
             "apply_async",
             schedule_monitor,
         )
-
         result = download_tasks.monitor_torrent_status.run(
             "hash",
             12,
             "movie",
         )
-
         assert result == status
         video_service.update_download_progress.assert_called_once_with(
             12,
@@ -176,13 +168,11 @@ class TestMonitorTorrentStatus:
             "apply_async",
             schedule_monitor,
         )
-
         result = download_tasks.monitor_torrent_status.run(
             "hash",
             12,
             "movie",
         )
-
         assert result == status
         video_service.update_download_progress.assert_called_once_with(
             12,
@@ -210,13 +200,11 @@ class TestMonitorTorrentStatus:
             "apply_async",
             schedule_monitor,
         )
-
         result = download_tasks.monitor_torrent_status.run(
             "hash",
             12,
             "movie",
         )
-
         assert result == status
         schedule_monitor.assert_not_called()
 
@@ -237,14 +225,12 @@ class TestMonitorTorrentStatus:
             "apply_async",
             schedule_monitor,
         )
-
         result = download_tasks.monitor_torrent_status.run(
             "hash",
             12,
             "movie",
             attempt=0,
         )
-
         assert result is None
         video_service.update_download_progress.assert_called_once_with(
             12,
@@ -262,13 +248,11 @@ class TestProcessCompletedDownload:
         convert = Mock()
         monkeypatch.setattr(download_tasks, "torrent_service", torrent)
         monkeypatch.setattr(download_tasks.convert_video, "delay", convert)
-
         result = download_tasks.process_completed_download.run(
             "hash",
             12,
             "movie",
         )
-
         assert result == {"status": "no_video_found", "torrent_hash": "hash"}
         convert.assert_not_called()
 
@@ -284,13 +268,11 @@ class TestProcessCompletedDownload:
             Mock(return_value=video_service),
         )
         monkeypatch.setattr(download_tasks.convert_video, "delay", convert)
-
         result = download_tasks.process_completed_download.run(
             "hash",
             12,
             "movie",
         )
-
         assert result == {
             "status": "processed",
             "video_id": 12,
@@ -315,13 +297,11 @@ class TestProcessCompletedDownload:
             Mock(return_value=video_service),
         )
         monkeypatch.setattr(download_tasks.convert_video, "delay", convert)
-
         result = download_tasks.process_completed_download.run(
             "hash",
             12,
             "movie",
         )
-
         assert result["status"] == "processed"
         video_service.complete_download.assert_called_once_with(
             12,
@@ -341,13 +321,11 @@ class TestConvertVideo:
         input_path.write_bytes(b"mp4-data")
         run = Mock()
         monkeypatch.setattr(download_tasks.subprocess, "run", run)
-
         result = download_tasks.convert_video.run(
             12,
             "movie",
             str(input_path),
         )
-
         assert result == {"status": "skipped", "file": str(input_path)}
         run.assert_not_called()
         assert input_path.exists()
@@ -365,13 +343,11 @@ class TestConvertVideo:
             "MovieService",
             Mock(return_value=video_service),
         )
-
         result = download_tasks.convert_video.run(
             12,
             "movie",
             str(input_path),
         )
-
         output_path = str(tmp_path / "movie.mp4")
         assert result == {"status": "converted", "output": output_path}
         run.assert_called_once()
@@ -396,13 +372,11 @@ class TestConvertVideo:
             "MovieService",
             Mock(return_value=video_service),
         )
-
         result = download_tasks.convert_video.run(
             12,
             "movie",
             str(input_path),
         )
-
         assert result == {"status": "error", "error": "unsupported codec"}
         video_service.update.assert_not_called()
         assert input_path.exists()
@@ -421,8 +395,6 @@ class TestMaintenanceTask:
             "MaintenanceService",
             Mock(return_value=service),
         )
-
         result = maintenance_tasks.cleanup_old_videos.run(days=45)
-
         assert result == {"movies_deleted": 2, "tvshows_deleted": 1}
         service.cleanup_old_videos.assert_called_once_with(45)

@@ -108,13 +108,11 @@ class TestAuthRoutesRefresh:
             "refresh_token",
             path="/api/auth",
         )
-
         response = client.post("/api/auth/refresh")
         new_refresh_cookie = client.get_cookie(
             "refresh_token",
             path="/api/auth",
         )
-
         assert response.status_code == 200
         assert response.get_json()["access_token"]
         assert "raw_refresh_token" not in response.get_json()
@@ -124,7 +122,6 @@ class TestAuthRoutesRefresh:
 
     def test_refresh_without_cookie_is_unauthorized(self, client):
         response = client.post("/api/auth/refresh")
-
         assert response.status_code == 401
         assert response.get_json()["message"] == "Unauthorized"
 
@@ -143,14 +140,11 @@ class TestAuthRoutesLogout:
             "refresh_token",
             path="/api/auth",
         )
-
         response = client.post("/api/auth/logout")
-
         assert response.status_code == 200
         assert response.get_json() == {"message": "Logged out successfully"}
         assert refresh_cookie is not None
         assert "Max-Age=0" in response.headers["Set-Cookie"]
-
         client.set_cookie("refresh_token", refresh_cookie.value, path="/api/auth")
         refresh_response = client.post("/api/auth/refresh")
         assert refresh_response.status_code == 401
@@ -193,7 +187,6 @@ class TestAuthRoutesAuthorization:
             "/api/auth/users/1",
             headers={"Authorization": authorization},
         )
-
         assert response.status_code == 401
         assert response.get_json()["error"] == (
             "Invalid authorization header format"
@@ -205,23 +198,19 @@ class TestAuthRoutesAuthorization:
             timedelta(seconds=-1),
             os.environ["JWT_SECRET_KEY"],
         )
-
         response = client.get(
             f"/api/auth/users/{test_user.id}",
             headers={"Authorization": f"Bearer {token}"},
         )
-
         assert response.status_code == 401
         assert response.get_json()["error"] == "Token has expired"
 
     def test_missing_jwt_secret_is_reported(self, client, monkeypatch):
         monkeypatch.delenv("JWT_SECRET_KEY")
-
         response = client.get(
             "/api/auth/users/1",
             headers={"Authorization": "Bearer token"},
         )
-
         assert response.status_code == 500
         assert response.get_json()["error"] == (
             "JWT_SECRET_KEY environment variable is not set"
@@ -237,7 +226,6 @@ class TestAuthRoutesStreamToken:
             "/api/auth/stream-token",
             headers={"Authorization": f"Bearer {valid_jwt_token}"},
         )
-
         assert response.status_code == 200
         assert response.get_json() == {"message": "Stream token issued"}
         cookie = client.get_cookie("stream_token", path="/api/video")
@@ -267,7 +255,6 @@ class TestAuthRoutesStreamToken:
             "/api/auth/stream-token",
             headers={"Authorization": f"Bearer {valid_jwt_token}"},
         )
-
         assert response.status_code == 500
         assert response.get_json()["error"] == "JWT_SECRET_KEY is not set"
 

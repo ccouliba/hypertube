@@ -28,9 +28,7 @@ class TestMaintenanceService:
             "TVShowDAO",
             Mock(return_value=tvshow_dao),
         )
-
         result = MaintenanceService().cleanup_old_videos(days=45)
-
         assert result == {
             "movies_deleted": 3,
             "tvshows_deleted": 2,
@@ -57,9 +55,7 @@ class TestMaintenanceService:
             "TVShowDAO",
             Mock(return_value=tvshow_dao),
         )
-
         result = MaintenanceService().cleanup_old_videos(days=30)
-
         assert result == {
             "movies_deleted": 0,
             "tvshows_deleted": 0,
@@ -84,9 +80,7 @@ class TestMaintenanceService:
             "TVShowDAO",
             Mock(return_value=tvshow_dao),
         )
-
         with pytest.raises(RuntimeError, match="database unavailable"):
             MaintenanceService().cleanup_old_videos(days=30)
-
         movie_dao.cleanup_old_videos.assert_called_once_with(30)
         tvshow_dao.cleanup_old_videos.assert_called_once_with(30)

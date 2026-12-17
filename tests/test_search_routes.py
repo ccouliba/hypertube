@@ -14,7 +14,6 @@ class TestSearchRoutesAuth:
 
     def test_search_without_auth(self, client):
         response = client.get("/api/search/", query_string={"query": "test"})
-
         assert response.status_code == 401
 
     def test_search_invalid_token(self, client, invalid_auth_headers):
@@ -23,7 +22,6 @@ class TestSearchRoutesAuth:
             query_string={"query": "test"},
             headers=invalid_auth_headers,
         )
-
         assert response.status_code == 401
 
     def test_search_valid_token(self, client, auth_headers, mock_search_route_service):
@@ -32,7 +30,6 @@ class TestSearchRoutesAuth:
             query_string={"query": "test", "page": 2, "limit": 5},
             headers=auth_headers,
         )
-
         assert response.status_code == 200
         assert response.get_json() == {
             "movies": {"results": [], "total_results": 0, "total_pages": 0},
@@ -57,7 +54,6 @@ class TestSearchRoutesQueries:
             query_string={"query": query},
             headers=auth_headers,
         )
-
         assert response.status_code == 200
         assert response.get_json()["query"] == query
         mock_search_route_service.unified_search.assert_called_once_with(
@@ -70,7 +66,6 @@ class TestSearchRoutesQueries:
         self, client, auth_headers, mock_search_route_service
     ):
         response = client.get("/api/search/", headers=auth_headers)
-
         assert response.status_code == 200
         assert response.get_json()["movies"]["results"] == []
         assert response.get_json()["tv_shows"]["results"] == []
@@ -89,7 +84,6 @@ class TestSearchRoutesQueries:
             query_string={"query": query},
             headers=auth_headers,
         )
-
         assert response.status_code == 200
         assert response.get_json()["query"] == query
         mock_search_route_service.unified_search.assert_called_once_with(
@@ -106,7 +100,6 @@ class TestSearchRoutesQueries:
             query_string={"query": "a"},
             headers=auth_headers,
         )
-
         assert response.status_code == 400
         assert response.get_json()["status_code"] == 400
         mock_search_route_service.unified_search.assert_not_called()
@@ -125,7 +118,6 @@ class TestSearchRoutesPagination:
             query_string={"query": "test", "page": page, "limit": limit},
             headers=auth_headers,
         )
-
         assert response.status_code == 200
         assert response.get_json()["page"] == page
         assert response.get_json()["limit"] == limit
@@ -144,7 +136,6 @@ class TestSearchRoutesPagination:
             query_string={"query": "test", "page": page, "limit": limit},
             headers=auth_headers,
         )
-
         assert response.status_code == 422
         assert response.get_json()["status_code"] == 422
         mock_search_route_service.unified_search.assert_not_called()
@@ -157,7 +148,6 @@ class TestSearchRoutesPagination:
             query_string={"query": "test"},
             headers=auth_headers,
         )
-
         assert response.status_code == 200
         mock_search_route_service.unified_search.assert_called_once_with(
             "test",
@@ -176,7 +166,6 @@ class TestSearchRoutesValidation:
             query_string={"query": "x" * 101},
             headers=auth_headers,
         )
-
         assert response.status_code == 422
         assert response.get_json()["status_code"] == 422
         mock_search_route_service.unified_search.assert_not_called()

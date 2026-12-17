@@ -33,10 +33,8 @@ def pytest_unconfigure(config):
 def app():
     """Create Flask application for testing"""
     from app.app import create_app
-    
     app = create_app(config_name="testing")
     app.config["TESTING"] = True
-    
     with app.app_context():
         from app.db.session import db
         db.create_all()
@@ -62,7 +60,6 @@ def app_context(app):
 def db_session(app_context):
     """Database session for tests"""
     from app.db.session import db
-    
     yield db.session
     db.session.expire_all()
     db.session.rollback()
@@ -85,12 +82,10 @@ def test_user(db_session, user_data):
     """Create a test user in the database"""
     import uuid
     from app.services.auth.models import User
-    
     unique_suffix = uuid.uuid4().hex[:8]
     user_data_copy = user_data.copy()
     user_data_copy["username"] = f"{user_data['username']}_{unique_suffix}"
     user_data_copy["email"] = f"{unique_suffix}_{user_data['email']}"
-    
     user = User(
         firstname=user_data_copy["firstname"],
         lastname=user_data_copy["lastname"],
@@ -235,7 +230,6 @@ def mock_qbittorrent(monkeypatch):
     mock_qb.app_version.return_value = "v4.5.0"
     mock_qb.torrents_add.return_value = True
     mock_qb.torrents_info.return_value = []
-    
     monkeypatch.setattr("app.services.torrent.service.Client", lambda **kwargs: mock_qb)
     return mock_qb
 
@@ -412,7 +406,6 @@ def ensure_test_dirs():
     """Ensure test directories exist"""
     import os
     from pathlib import Path
-    
     test_download_dir = os.environ.get("DOWNLOAD_DIR", "/tmp/test-downloads")
     Path(test_download_dir).mkdir(parents=True, exist_ok=True)
     yield

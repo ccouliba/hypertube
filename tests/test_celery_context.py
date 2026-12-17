@@ -20,10 +20,8 @@ class TestCeleryFlaskContext:
         app_module = importlib.import_module("app.app")
         create_app = Mock(return_value=app)
         monkeypatch.setattr(app_module, "create_app", create_app)
-
         first = celery_module._get_flask_app()
         second = celery_module._get_flask_app()
-
         assert first is app
         assert second is app
         create_app.assert_called_once_with()
@@ -46,7 +44,6 @@ class TestCeleryFlaskContext:
         schedule = celery_module.celery_app.conf.beat_schedule[
             "cleanup-old-videos-daily"
         ]
-
         assert schedule["task"] == "tasks.cleanup_old_videos"
         assert schedule["args"] == (
             CELERY_CONFIG["maintenance"]["cleanup_days"],

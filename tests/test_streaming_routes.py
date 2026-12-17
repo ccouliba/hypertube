@@ -21,15 +21,12 @@ class TestStreamingRouteAuth:
 
     def test_stream_requires_cookie(self, client):
         response = client.get(_stream_url())
-
         assert response.status_code == 401
         assert response.get_json()["status_code"] == 401
 
     def test_invalid_stream_cookie_is_rejected(self, client):
         client.set_cookie("stream_token", "not-a-jwt")
-
         response = client.get(_stream_url())
-
         assert response.status_code == 401
         assert response.get_json()["status_code"] == 401
 
@@ -40,9 +37,7 @@ class TestStreamingRouteAuth:
             os.environ["JWT_SECRET_KEY"],
         )
         client.set_cookie("stream_token", expired_token)
-
         response = client.get(_stream_url())
-
         assert response.status_code == 401
         assert response.get_json()["status_code"] == 401
 
@@ -62,9 +57,7 @@ class TestStreamingRoute:
         monkeypatch.setattr(video_api, "movie_service", service)
         monkeypatch.setattr(video_api, "_USE_NGINX", False)
         client.set_cookie("stream_token", valid_jwt_token)
-
         response = client.get(_stream_url(), headers={"Range": "bytes=10-22"})
-
         assert response.status_code == 206
         assert response.data == b"video-segment"
         service.get_file_path_for_streaming.assert_called_once_with(7)
@@ -82,9 +75,7 @@ class TestStreamingRoute:
         monkeypatch.setattr(video_api, "_DOWNLOADS_ROOT", str(tmp_path))
         monkeypatch.setattr(streaming_service, "DOWNLOADS_ROOT", tmp_path)
         client.set_cookie("stream_token", valid_jwt_token)
-
         response = client.get(_stream_url())
-
         assert response.status_code == 200
         assert response.headers["X-Accel-Redirect"] == (
             f"/internal-downloads/{video_path.name}"
@@ -104,9 +95,7 @@ class TestStreamingRoute:
         monkeypatch.setattr(video_api, "_DOWNLOADS_ROOT", str(tmp_path))
         monkeypatch.setattr(streaming_service, "DOWNLOADS_ROOT", tmp_path)
         client.set_cookie("stream_token", valid_jwt_token)
-
         response = client.get(_stream_url())
-
         assert response.status_code == 500
         assert response.get_json()["status_code"] == 500
         assert "X-Accel-Redirect" not in response.headers
@@ -125,9 +114,7 @@ class TestStreamingRoute:
         monkeypatch.setattr(video_api, "_USE_NGINX", True)
         monkeypatch.setattr(video_api, "_DOWNLOADS_ROOT", "/downloads")
         client.set_cookie("stream_token", valid_jwt_token)
-
         response = client.get(_stream_url())
-
         assert response.status_code == 200
         assert response.data == b"remuxed-video"
         service.stream_video.assert_called_once_with(7, None)

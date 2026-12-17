@@ -7,19 +7,16 @@ class TestVideoRoutesAuth:
 
     def test_get_without_auth(self, client):
         response = client.get("/api/video/")
-
         assert response.status_code == 401
         assert response.get_json()["status_code"] == 401
 
     def test_get_invalid_token(self, client, invalid_auth_headers):
         response = client.get("/api/video/", headers=invalid_auth_headers)
-
         assert response.status_code == 401
         assert response.get_json()["status_code"] == 401
 
     def test_get_valid_auth(self, client, auth_headers):
         response = client.get("/api/video/", headers=auth_headers)
-
         assert response.status_code == 200
         assert response.get_json()["videos"] == []
 
@@ -33,7 +30,6 @@ class TestVideoRoutesAuth:
             "/api/video/1",
             query_string={"content_type": "movie"},
         )
-
         assert patch_response.status_code == 401
         assert delete_response.status_code == 401
 
@@ -46,7 +42,6 @@ class TestVideoRoutesGetAll:
             query_string={"content_type": "all"},
             headers=auth_headers,
         )
-
         assert response.status_code == 200
         assert response.get_json() == {
             "videos": [],
@@ -64,7 +59,6 @@ class TestVideoRoutesGetAll:
             query_string={"content_type": content_type},
             headers=auth_headers,
         )
-
         assert response.status_code == 200
         data = response.get_json()
         if content_type == "all":
@@ -84,7 +78,6 @@ class TestVideoRoutesGetAll:
 
     def test_content_type_defaults_to_all(self, client, auth_headers):
         response = client.get("/api/video/", headers=auth_headers)
-
         assert response.status_code == 200
         assert response.get_json()["movies_count"] == 0
         assert response.get_json()["tvshows_count"] == 0
@@ -95,7 +88,6 @@ class TestVideoRoutesGetAll:
             query_string={"content_type": "invalid"},
             headers=auth_headers,
         )
-
         assert response.status_code == 422
         assert response.get_json()["status_code"] == 422
 
@@ -108,7 +100,6 @@ class TestVideoRoutesGetById:
             query_string={"content_type": "movie"},
             headers=auth_headers,
         )
-
         assert response.status_code == 200
         assert response.get_json()["id"] == created_movie["id"]
         assert response.get_json()["title"] == created_movie["title"]
@@ -120,7 +111,6 @@ class TestVideoRoutesGetById:
             query_string={"content_type": "movie"},
             headers=auth_headers,
         )
-
         assert response.status_code == 404
         assert response.get_json()["status_code"] == 404
 
@@ -128,7 +118,6 @@ class TestVideoRoutesGetById:
         self, client, auth_headers
     ):
         response = client.get("/api/video/1", headers=auth_headers)
-
         assert response.status_code == 422
         assert response.get_json()["status_code"] == 422
 
@@ -139,7 +128,6 @@ class TestVideoRoutesGetById:
             query_string={"content_type": "movie"},
             headers=auth_headers,
         )
-
         assert response.status_code == 404
         assert response.get_json()["status_code"] == 404
 
@@ -153,7 +141,6 @@ class TestVideoRoutesUpdate:
             json={"rating": 9.5},
             headers=auth_headers,
         )
-
         assert response.status_code == 200
         assert response.get_json()["rating"] == 9.5
 
@@ -173,7 +160,6 @@ class TestVideoRoutesUpdate:
             json={field: value},
             headers=auth_headers,
         )
-
         assert response.status_code == 200
         assert response.get_json()[field] == value
 
@@ -186,7 +172,6 @@ class TestVideoRoutesUpdate:
             json={"title": ""},
             headers=auth_headers,
         )
-
         assert response.status_code == 422
         assert response.get_json()["status_code"] == 422
 
@@ -197,7 +182,6 @@ class TestVideoRoutesUpdate:
             json={"rating": 9.0},
             headers=auth_headers,
         )
-
         assert response.status_code == 404
         assert response.get_json()["status_code"] == 404
 
@@ -210,7 +194,6 @@ class TestVideoRoutesUpdate:
             json={},
             headers=auth_headers,
         )
-
         assert response.status_code == 200
         assert response.get_json()["title"] == created_movie["title"]
         assert response.get_json()["rating"] == created_movie["rating"]
@@ -232,7 +215,6 @@ class TestVideoRoutesDownloadValidation:
             },
             headers=auth_headers,
         )
-
         assert response.status_code == 422
         assert response.get_json()["status_code"] == 422
 
@@ -247,7 +229,6 @@ class TestVideoRoutesDelete:
             query_string={"content_type": "movie"},
             headers=auth_headers,
         )
-
         assert response.status_code == 200
         assert response.get_json() == {"message": "Video deleted successfully"}
         assert movie_service.get_by_id(created_movie["id"]) is None
@@ -258,15 +239,12 @@ class TestVideoRoutesDelete:
             query_string={"content_type": "movie"},
             headers=auth_headers,
         )
-
         assert response.status_code == 404
         assert response.get_json()["status_code"] == 404
 
     def test_delete_same_video_twice(self, client, auth_headers, created_movie):
         url = f"/api/video/{created_movie['id']}?content_type=movie"
-
         first_response = client.delete(url, headers=auth_headers)
         second_response = client.delete(url, headers=auth_headers)
-
         assert first_response.status_code == 200
         assert second_response.status_code == 404

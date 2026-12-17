@@ -154,9 +154,7 @@ class VideoService(ABC):
         }
         video: Video = self.dao.create(**video_data)
         LOGGER.info(f"{self.__class__.__name__}: Starting download: content_type={self.get_content_type().value} title='{video.title}' hash={data.get('torrent_hash')} video_id={video.id}")
-
         from app.tasks.downloads import start_torrent_download
-
         try:
             task = start_torrent_download.delay(
                 data.get("torrent_url"),

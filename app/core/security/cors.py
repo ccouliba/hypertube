@@ -6,9 +6,7 @@ from flask_cors import CORS
 
 def define_CORS(app: Flask) -> None:
     """Define CORS settings for the Flask app"""
-
     from app.core.configs import APP_CONFIG
-    
     CORS(app, resources={
         r"/api/*": {
             "origins": APP_CONFIG["local_urls"],

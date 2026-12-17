@@ -11,7 +11,6 @@ from app.services.video.tv_show.models import TVShow
 
 def init_db() -> None:
     """initialize the database and create all tables"""
-
     from app.app import create_app
     app: Flask = create_app(APP_CONFIG["app"]["env"])
     with app.app_context():

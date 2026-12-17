@@ -11,7 +11,6 @@ class TestVideoPersistence:
         self, movie_service, movie_data
     ):
         movie = movie_service.dao.create(**movie_data)
-
         assert movie.id is not None
         assert movie.content_type == ContentType.MOVIE
         assert movie.title == movie_data["title"]
@@ -21,7 +20,6 @@ class TestVideoPersistence:
         self, tvshow_service, tvshow_data
     ):
         tv_show = tvshow_service.dao.create(**tvshow_data)
-
         assert tv_show.id is not None
         assert tv_show.content_type == ContentType.TV_SHOW
         assert tv_show.title == tvshow_data["title"]
@@ -32,7 +30,6 @@ class TestVideoPersistence:
             year=2020,
             content_type=ContentType.MOVIE,
         )
-
         assert movie.to_dict()["download_status"] == "not_downloaded"
         assert movie.to_dict()["download_progress"] == 0.0
 
@@ -41,7 +38,6 @@ class TestVideoServiceRead:
 
     def test_get_movie_by_id(self, movie_service, created_movie):
         movie = movie_service.get_by_id(created_movie["id"])
-
         assert movie is not None
         assert movie.title == created_movie["title"]
 
@@ -52,7 +48,6 @@ class TestVideoServiceRead:
         movie = movie_service.get_by_torrent_hash(
             movie_data["selected_torrent_hash"]
         )
-
         assert movie is not None
         assert movie.id == created_movie["id"]
 
@@ -68,15 +63,12 @@ class TestVideoServiceRead:
                     "selected_torrent_hash": f"hash-{index}",
                 }
             )
-
         movies = movie_service.get_all()
-
         assert len(movies) == 2
         assert {movie["title"] for movie in movies} == {"Movie 0", "Movie 1"}
 
     def test_get_tv_show_by_id(self, tvshow_service, created_tvshow):
         tv_show = tvshow_service.get_by_id(created_tvshow["id"])
-
         assert tv_show is not None
         assert tv_show.title == created_tvshow["title"]
 
@@ -92,7 +84,6 @@ class TestVideoServiceUpdate:
             created_movie["id"],
             {"title": "Updated movie", "rating": 9.0},
         )
-
         assert updated["title"] == "Updated movie"
         assert updated["rating"] == 9.0
 
@@ -104,7 +95,6 @@ class TestVideoServiceUpdate:
                 "download_progress": 50,
             },
         )
-
         assert updated["download_status"] == "downloading"
         assert updated["download_progress"] == 50
 
@@ -124,7 +114,6 @@ class TestVideoServiceUpdate:
             created_movie["id"],
             {"download_status": status},
         )
-
         assert updated["download_status"] == status.value
 
     def test_partial_update_preserves_other_fields(
@@ -134,7 +123,6 @@ class TestVideoServiceUpdate:
             created_movie["id"],
             {"rating": 10.0},
         )
-
         assert updated["rating"] == 10.0
         assert updated["year"] == created_movie["year"]
 
@@ -156,9 +144,7 @@ class TestVideoServiceQueries:
 
     def test_search_by_partial_title(self, movie_service, movie_data):
         movie_service.dao.create(**movie_data)
-
         movies = movie_service.dao.get_by_title("Inter")
-
         assert [movie.title for movie in movies] == [movie_data["title"]]
 
     def test_search_by_title_returns_no_matches(self, movie_service):
@@ -174,7 +160,6 @@ class TestVideoServiceStatusAndFiles:
             created_movie["id"],
             "/downloads/movie.mp4",
         )
-
         assert updated.download_status == DownloadStatus.COMPLETED
         assert updated.download_progress == 100.0
         assert updated.file_path == "/downloads/movie.mp4"
@@ -189,6 +174,5 @@ class TestVideoServiceStatusAndFiles:
                 "file_path": "/downloads/new/movie.mp4",
             },
         )
-
         assert updated["selected_torrent_hash"] == "new-hash"
         assert updated["file_path"] == "/downloads/new/movie.mp4"

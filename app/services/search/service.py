@@ -161,7 +161,6 @@ class SearchService:
             ]
             if not typed_results:
                 continue
-
             hashes = [
                 torrent.get("hash")
                 for result in typed_results
@@ -175,7 +174,6 @@ class SearchService:
             title_videos = service.dao.get_by_titles(
                 [result.get("title", "") for result in typed_results]
             )
-
             for result in typed_results:
                 video = next(
                     (

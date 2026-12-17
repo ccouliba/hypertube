@@ -50,9 +50,7 @@ class TestYTSProvider:
         response.raise_for_status.return_value = None
         get = Mock(return_value=response)
         monkeypatch.setattr(YTS_provider.requests, "get", get)
-
         results = YTS_provider.YTSProvider().search("Arrival")
-
         assert len(results) == 1
         assert results[0] == {
             "id": 101,
@@ -94,7 +92,6 @@ class TestYTSProvider:
     def test_request_error_returns_empty_results(self, monkeypatch):
         get = Mock(side_effect=requests.Timeout("provider timeout"))
         monkeypatch.setattr(YTS_provider.requests, "get", get)
-
         assert YTS_provider.YTSProvider().search("Arrival") == []
 
 
@@ -127,9 +124,7 @@ class TestEZTVProvider:
         response.raise_for_status.return_value = None
         get = Mock(return_value=response)
         monkeypatch.setattr(EZTV_provider.requests, "get", get)
-
         results = EZTV_provider.EZTVProvider().search("DARK")
-
         assert len(results) == 1
         assert results[0]["title"] == "Dark S01E01"
         assert results[0]["content_type"] == EZTV_provider.EZTV_CONTENT
@@ -152,7 +147,6 @@ class TestEZTVProvider:
     def test_request_error_returns_empty_results(self, monkeypatch):
         get = Mock(side_effect=requests.Timeout("provider timeout"))
         monkeypatch.setattr(EZTV_provider.requests, "get", get)
-
         assert EZTV_provider.EZTVProvider().get_popular() == []
 
 
@@ -179,9 +173,7 @@ class TestTMDbProvider:
         response.raise_for_status.return_value = None
         get = Mock(return_value=response)
         monkeypatch.setattr(TMDb_provider.requests, "get", get)
-
         result = TMDbProvider.search_video("Arrival", year=2016)
-
         assert result == {
             "tmdb_id": 77,
             "year": 2016,
@@ -207,7 +199,6 @@ class TestTMDbProvider:
         monkeypatch.setattr(TMDbProvider, "API_KEY", "")
         get = Mock()
         monkeypatch.setattr(TMDb_provider.requests, "get", get)
-
         assert TMDbProvider.search_tv("Severance") is None
         get.assert_not_called()
 
@@ -215,7 +206,6 @@ class TestTMDbProvider:
         monkeypatch.setattr(TMDbProvider, "API_KEY", "test-api-key")
         get = Mock(side_effect=requests.Timeout("metadata timeout"))
         monkeypatch.setattr(TMDb_provider.requests, "get", get)
-
         assert TMDbProvider.search_tv("Severance") is None
 
     def test_enrichment_merges_metadata_without_losing_provider_data(
@@ -243,9 +233,7 @@ class TestTMDbProvider:
             "large_cover": None,
             "torrents": [{"hash": "abc"}],
         }
-
         index, enriched = TMDb_provider._enrich_one((3, result))
-
         assert index == 3
         assert enriched["tmdb_id"] == 77
         assert enriched["year"] == 2016
@@ -300,13 +288,11 @@ class TestProviderRegistry:
             "app.services.search.registry.enrich_with_tmdb",
             enrich,
         )
-
         result = ProviderRegistry([first, second]).search_all(
             "space",
             page=2,
             limit=2,
         )
-
         assert result == {
             "results": [
                 {"title": "Arrival", "rating": 7.8},
@@ -327,8 +313,6 @@ class TestProviderRegistry:
             "app.services.search.registry.enrich_with_tmdb",
             lambda results: results,
         )
-
         result = ProviderRegistry([failing, working]).search_all("Arrival")
-
         assert result["total_results"] == 1
         assert result["results"] == [{"title": "Arrival", "rating": 7.8}]

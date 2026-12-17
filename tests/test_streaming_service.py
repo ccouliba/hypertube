@@ -24,12 +24,10 @@ class TestStreamingService:
     ):
         video_path = downloads_root / "movie.mp4"
         video_path.write_bytes(b"0123456789")
-
         response = streaming_service.StreamingService().stream(
             str(video_path),
             "bytes=2-5",
         )
-
         assert response.status_code == 206
         assert response.mimetype == "video/mp4"
         assert response.headers["Content-Range"] == "bytes 2-5/10"
@@ -40,9 +38,7 @@ class TestStreamingService:
     def test_native_file_without_range_returns_complete_file(self, downloads_root):
         video_path = downloads_root / "movie.webm"
         video_path.write_bytes(b"complete-video")
-
         response = streaming_service.StreamingService().stream(str(video_path))
-
         assert response.status_code == 200
         assert response.mimetype == "video/webm"
         assert response.headers["Content-Length"] == "14"
@@ -53,7 +49,6 @@ class TestStreamingService:
             streaming_service.StreamingService().stream(
                 str(downloads_root / "missing.mp4")
             )
-
         assert error.value.code == 404
 
     def test_file_below_streaming_threshold_raises_service_unavailable(
@@ -62,30 +57,24 @@ class TestStreamingService:
         video_path = downloads_root / "partial.mp4"
         video_path.write_bytes(b"partial")
         monkeypatch.setattr(streaming_service, "MIN_STREAMABLE_BYTES", 100)
-
         with pytest.raises(APIError) as error:
             streaming_service.StreamingService().stream(str(video_path))
-
         assert error.value.code == 503
 
     def test_path_outside_downloads_root_is_rejected(self, downloads_root):
         outside_path = downloads_root.parent / "outside.mp4"
-
         with pytest.raises(APIError) as error:
             streaming_service.StreamingService().stream(str(outside_path))
-
         assert error.value.code == 500
 
     def test_invalid_range_raises_bad_request(self, downloads_root):
         video_path = downloads_root / "movie.mp4"
         video_path.write_bytes(b"0123456789")
-
         with pytest.raises(APIError) as error:
             streaming_service.StreamingService().stream(
                 str(video_path),
                 "bytes=invalid",
             )
-
         assert error.value.code == 400
 
     def test_non_native_file_is_remuxed_to_mp4(self, downloads_root, monkeypatch):
@@ -94,9 +83,7 @@ class TestStreamingService:
         process = Mock(stdout=io.BytesIO(b"remuxed-data"))
         popen = Mock(return_value=process)
         monkeypatch.setattr(streaming_service.subprocess, "Popen", popen)
-
         response = streaming_service.StreamingService().stream(str(video_path))
-
         assert response.mimetype == "video/mp4"
         assert response.get_data() == b"remuxed-data"
         command = popen.call_args.args[0]

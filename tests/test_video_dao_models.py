@@ -72,10 +72,8 @@ class TestVideoDAOQueries:
             )
             for name, status in statuses.items()
         }
-
         downloaded = movie_service.dao.get_downloaded()
         active = movie_service.dao.get_active_downloads()
-
         assert [video.id for video in downloaded] == [videos["completed"].id]
         assert {video.id for video in active} == {
             videos["downloading"].id,
@@ -87,13 +85,11 @@ class TestVideoDAOQueries:
         self, movie_service, created_movie
     ):
         video = movie_service.get_by_id(created_movie["id"])
-
         updated = movie_service.dao.update(
             video,
             rating=9.0,
             unsupported_attribute="ignored",
         )
-
         assert updated.rating == 9.0
         assert not hasattr(updated, "unsupported_attribute")
 
@@ -148,9 +144,7 @@ class TestVideoDAOCleanup:
         )
         remove = Mock(side_effect=OSError("file is locked"))
         monkeypatch.setattr(video_dao_module.os, "remove", remove)
-
         deleted_count = movie_service.dao.cleanup_old_videos(days=30)
-
         assert deleted_count == 1
         assert movie_service.get_by_id(video.id) is None
         assert video_file.exists()
@@ -174,10 +168,8 @@ class TestVideoDAOCommitFailures:
         self, movie_service, created_movie, failing_commit
     ):
         video = movie_service.get_by_id(created_movie["id"])
-
         with pytest.raises(APIError) as error:
             movie_service.dao.update(video, rating=9.0)
-
         assert error.value.code == 500
         commit, rollback = failing_commit
         commit.assert_called_once_with()
@@ -189,7 +181,6 @@ class TestVideoDAOCommitFailures:
         video = movie_service.get_by_id(created_movie["id"])
         with pytest.raises(APIError) as error:
             movie_service.dao.delete(video)
-
         assert error.value.code == 500
         commit, rollback = failing_commit
         commit.assert_called_once_with()

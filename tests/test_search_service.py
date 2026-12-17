@@ -33,7 +33,6 @@ class TestSearchServicePopular:
         mock_provider_registry.get_movies_only.return_value = movies
         mock_provider_registry.get_tvshows_only.return_value = []
         result = search_service.get_popular(page=2, limit=10)
-
         assert result["movies"]["total_results"] == 25
         assert result["movies"]["total_pages"] == 3
         assert [movie["title"] for movie in result["movies"]["results"]] == [
@@ -106,7 +105,6 @@ class TestSearchServiceUnifiedSearch:
             "total_pages": 1,
         }
         result = search_service.unified_search("Inception", page=1, limit=10)
-
         assert result["query"] == "Inception"
         assert result["movies"]["total_results"] == 1
         assert result["movies"]["results"][0]["title"] == "Inception"
@@ -133,7 +131,6 @@ class TestSearchServiceUnifiedSearch:
             "total_pages": 0,
         }
         result = search_service.unified_search(query, page=1, limit=10)
-
         assert result["query"] == query
         assert result["movies"]["results"] == []
         assert result["tv_shows"]["results"] == []
@@ -155,9 +152,7 @@ class TestSearchServiceUnifiedSearch:
             "total_results": len(movies),
             "total_pages": 1,
         }
-
         result = search_service.unified_search("test", page=2, limit=10)
-
         assert result["movies"]["total_results"] == 25
         assert result["movies"]["total_pages"] == 3
         assert [movie["title"] for movie in result["movies"]["results"]] == [
@@ -181,7 +176,6 @@ class TestSearchServiceEdgeCases:
             "total_pages": 0,
         }
         result = search_service.unified_search("Amélie", page=1, limit=10)
-
         assert result["query"] == "Amélie"
         mock_provider_registry.search_all.assert_called_once_with(
             "Amélie",
@@ -199,7 +193,6 @@ class TestSearchServiceEdgeCases:
             "total_pages": 0,
         }
         result = search_service.unified_search(query, page=1, limit=10)
-
         assert result["query"] == query
         mock_provider_registry.search_all.assert_called_once_with(
             query,
