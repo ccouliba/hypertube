@@ -17,7 +17,7 @@ _retry = CELERY_CONFIG["retry"]
 MONITOR_INTERVAL: int = int(os.getenv("TORRENT_MONITOR_INTERVAL", "5"))
 MONITOR_MAX_ATTEMPTS: int = int(os.getenv("TORRENT_MONITOR_MAX_ATTEMPTS", "360"))
 _ERROR_STATES: frozenset[str] = frozenset({"error", "missingfiles"})
-_PAUSED_STATES: frozenset[str] = frozenset({"pausedl", "stoppeddl"})
+_PAUSED_STATES: frozenset[str] = frozenset({"pauseddl", "stoppeddl"})
 
 # Extensions the browser plays natively
 _BROWSER_NATIVE: frozenset = frozenset({".mp4", ".webm", ".ogg"})
