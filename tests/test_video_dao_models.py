@@ -81,6 +81,32 @@ class TestVideoDAOQueries:
             videos["error"].id,
         }
 
+    def test_statistics_are_computed_by_the_dao(
+        self, movie_service, movie_data
+    ):
+        movie_service.dao.create(
+            **{
+                **movie_data,
+                "title": "Downloaded movie",
+                "selected_torrent_hash": "downloaded-hash",
+                "download_status": DownloadStatus.COMPLETED,
+            }
+        )
+        movie_service.dao.create(
+            **{
+                **movie_data,
+                "title": "Downloading movie",
+                "selected_torrent_hash": "downloading-hash",
+                "download_status": DownloadStatus.DOWNLOADING,
+            }
+        )
+        assert movie_service.dao.get_statistics() == {
+            "total": 2,
+            "downloaded": 1,
+            "downloading": 1,
+            "not_downloaded": 0,
+        }
+
     def test_update_ignores_unknown_attribute(
         self, movie_service, created_movie
     ):

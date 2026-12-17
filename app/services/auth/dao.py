@@ -1,5 +1,6 @@
 import logging
 from typing import Optional
+from sqlalchemy import select, update
 from sqlalchemy.exc import SQLAlchemyError
 from app.db.session import db
 from app.services.auth.models import User, RefreshToken
@@ -69,7 +70,7 @@ class UserDAO:
         Returns:
             User or None if not found
         """
-        return User.query.get(user_id)
+        return db.session.get(User, user_id)
     
     @staticmethod
     def get_by_username(username: str) -> Optional[User]:
@@ -80,7 +81,8 @@ class UserDAO:
         Returns:
             User or None if not found
         """
-        return User.query.filter_by(username=username).first()
+        statement = select(User).where(User.username == username)
+        return db.session.scalar(statement)
     
     @staticmethod
     def get_by_email(email: str) -> Optional[User]:
@@ -91,7 +93,8 @@ class UserDAO:
         Returns:
             User or None if not found
         """
-        return User.query.filter_by(email=email).first()
+        statement = select(User).where(User.email == email)
+        return db.session.scalar(statement)
     
     @staticmethod
     def exists_by_username(username: str) -> bool:
@@ -102,7 +105,8 @@ class UserDAO:
         Returns:
             True if exists, False otherwise
         """
-        return User.query.filter_by(username=username).first() is not None
+        statement = select(User.id).where(User.username == username)
+        return db.session.scalar(statement) is not None
     
     @staticmethod
     def exists_by_email(email: str) -> bool:
@@ -113,7 +117,8 @@ class UserDAO:
         Returns:
             True if exists, False otherwise
         """
-        return User.query.filter_by(email=email).first() is not None
+        statement = select(User.id).where(User.email == email)
+        return db.session.scalar(statement) is not None
     
     @staticmethod
     def update(user: User) -> User:
@@ -168,7 +173,11 @@ class RefreshTokenDAO:
     def get_by_raw(raw_token: str) -> Optional[RefreshToken]:
         """Lookup a token by its raw value (hashed for comparison)"""
         token_hash = RefreshToken.hash_token(raw_token)
-        return RefreshToken.query.filter_by(token_hash=token_hash, revoked=False).first()
+        statement = select(RefreshToken).where(
+            RefreshToken.token_hash == token_hash,
+            RefreshToken.revoked.is_(False),
+        )
+        return db.session.scalar(statement)
 
     @staticmethod
     def revoke(token: RefreshToken) -> None:
@@ -184,7 +193,15 @@ class RefreshTokenDAO:
     @staticmethod
     def revoke_all_for_user(user_id: int) -> None:
         """Revoke every active refresh token for a user (e.g. password change, suspicious activity)"""
-        RefreshToken.query.filter_by(user_id=user_id, revoked=False).update({"revoked": True})
+        statement = (
+            update(RefreshToken)
+            .where(
+                RefreshToken.user_id == user_id,
+                RefreshToken.revoked.is_(False),
+            )
+            .values(revoked=True)
+        )
+        db.session.execute(statement)
         try:
             db.session.commit()
         except SQLAlchemyError as e:

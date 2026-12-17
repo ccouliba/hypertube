@@ -4,6 +4,7 @@ import logging
 from typing import (Optional, Type)
 from datetime import (datetime, timedelta)
 from abc import ABC
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from app.db.session import db
 from app.services.video.models import (
@@ -45,40 +46,45 @@ class VideoDAO(ABC):
 
     def get_by_id(self, video_id: int) -> Optional[Video]:
         """Get video by ID"""
-        return self.model_class.query.filter_by(id=video_id).first()
+        return db.session.get(self.model_class, video_id)
     
     def get_by_torrent_hash(self, torrent_hash: str) -> Optional[Video]:
         """Get video by torrent hash"""
-        return self.model_class.query.filter_by(
-            selected_torrent_hash=torrent_hash
-        ).first()
+        statement = select(self.model_class).where(
+            self.model_class.selected_torrent_hash == torrent_hash
+        )
+        return db.session.scalar(statement)
 
     def get_by_torrent_hashes(self, torrent_hashes: list[str]) -> list[Video]:
         """Get videos matching any of the provided torrent hashes."""
         if not torrent_hashes:
             return []
-        return self.model_class.query.filter(
+        statement = select(self.model_class).where(
             self.model_class.selected_torrent_hash.in_(torrent_hashes)
-        ).all()
+        )
+        return list(db.session.scalars(statement).all())
     
     def get_by_title(self, title: str) -> list[Video]:
         """Get videos by title (case-insensitive partial match)"""
-        return self.model_class.query.filter(
+        statement = select(self.model_class).where(
             self.model_class.title.ilike(f"%{title}%")
-        ).all()
+        )
+        return list(db.session.scalars(statement).all())
 
     def get_by_titles(self, titles: list[str]) -> list[Video]:
         """Get videos matching any of the provided titles in one query."""
         titles = [title for title in titles if title]
         if not titles:
             return []
-        return self.model_class.query.filter(
-            db.or_(*(self.model_class.title.ilike(f"%{title}%") for title in titles))
-        ).all()
+        statement = select(self.model_class).where(
+            or_(*(self.model_class.title.ilike(f"%{title}%") for title in titles))
+        )
+        return list(db.session.scalars(statement).all())
     
     def get_all(self) -> list[Video]:
         """Get all videos of this type"""
-        return self.model_class.query.all()
+        statement = select(self.model_class)
+        return list(db.session.scalars(statement).all())
     
     def update(self, video: Video, **kwargs) -> Video:
         """
@@ -116,13 +122,14 @@ class VideoDAO(ABC):
     
     def get_downloaded(self) -> list[Video]:
         """Get all completed downloads"""
-        return self.model_class.query.filter(
-            self.model_class.download_status== DownloadStatus.COMPLETED
-        ).all()
+        statement = select(self.model_class).where(
+            self.model_class.download_status == DownloadStatus.COMPLETED
+        )
+        return list(db.session.scalars(statement).all())
     
     def get_active_downloads(self) -> list[Video]:
         """Get all downloads that have not completed yet."""
-        return self.model_class.query.filter(
+        statement = select(self.model_class).where(
             self.model_class.download_status.in_(
                 (
                     DownloadStatus.DOWNLOADING,
@@ -130,17 +137,41 @@ class VideoDAO(ABC):
                     DownloadStatus.ERROR,
                 )
             )
-        ).all()
+        )
+        return list(db.session.scalars(statement).all())
+
+    def get_statistics(self) -> dict:
+        """Get download statistics for this video type."""
+        total: int = db.session.scalar(
+            select(func.count()).select_from(self.model_class)
+        )
+        downloaded: int = db.session.scalar(
+            select(func.count())
+            .select_from(self.model_class)
+            .where(self.model_class.download_status == DownloadStatus.COMPLETED)
+        )
+        downloading: int = db.session.scalar(
+            select(func.count())
+            .select_from(self.model_class)
+            .where(self.model_class.download_status == DownloadStatus.DOWNLOADING)
+        )
+        return {
+            "total": total,
+            "downloaded": downloaded,
+            "downloading": downloading,
+            "not_downloaded": total - downloaded - downloading,
+        }
     
     def cleanup_old_videos(self, days: int = 30) -> int:
         """Delete videos not watched for specified days and their files"""        
         cutoff_date: datetime = datetime.utcnow() - timedelta(days=days)
-        old_videos: list[Video] = self.model_class.query.filter(
-            db.or_(
+        statement = select(self.model_class).where(
+            or_(
                 self.model_class.last_watched.is_(None),
                 self.model_class.last_watched < cutoff_date
             )
-        ).all()
+        )
+        old_videos: list[Video] = list(db.session.scalars(statement).all())
         count: int = 0
         for video in old_videos:
             if video.file_path and os.path.exists(video.file_path):

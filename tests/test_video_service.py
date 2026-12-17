@@ -1,4 +1,5 @@
 import pytest
+from unittest.mock import Mock
 
 from app.services.video.models import ContentType, DownloadStatus
 
@@ -35,6 +36,17 @@ class TestVideoPersistence:
 
 
 class TestVideoServiceRead:
+
+    def test_get_statistics_delegates_to_dao(self, movie_service):
+        expected = {
+            "total": 3,
+            "downloaded": 1,
+            "downloading": 1,
+            "not_downloaded": 1,
+        }
+        movie_service.dao.get_statistics = Mock(return_value=expected)
+        assert movie_service.get_statistics() == expected
+        movie_service.dao.get_statistics.assert_called_once_with()
 
     def test_get_movie_by_id(self, movie_service, created_movie):
         movie = movie_service.get_by_id(created_movie["id"])

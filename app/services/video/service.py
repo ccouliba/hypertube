@@ -114,19 +114,7 @@ class VideoService(ABC):
     
     def get_statistics(self) -> dict:
         """Get statistics"""
-        total: int = self.dao.model_class.query.count()
-        downloaded: int = self.dao.model_class.query.filter(
-            self.dao.model_class.download_status == DownloadStatus.COMPLETED
-        ).count()
-        downloading: int = self.dao.model_class.query.filter(
-            self.dao.model_class.download_status == DownloadStatus.DOWNLOADING
-        ).count()
-        return {
-            "total": total,
-            "downloaded": downloaded,
-            "downloading": downloading,
-            "not_downloaded": total - downloaded - downloading
-        }
+        return self.dao.get_statistics()
 
     def get_active_downloads(self) -> list[Video]:
         """Get videos that are currently downloading or paused.
