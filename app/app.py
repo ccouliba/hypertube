@@ -4,6 +4,9 @@ from flask_smorest import Api
 from flask_migrate import Migrate
 from werkzeug.exceptions import HTTPException
 from dotenv import load_dotenv
+
+load_dotenv()
+
 from app.db.base import flask_env
 from app.db.session import db
 from app.core.configs import APP_CONFIG
@@ -20,8 +23,6 @@ from app.api import (
     search_bp,
     info_bp,
 )
-
-load_dotenv()
 
 def create_app(config_name: str = "dev") -> Flask:
     """
