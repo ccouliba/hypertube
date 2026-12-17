@@ -32,9 +32,6 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
-# Generated - do NOT commit
-front/src/types/api.d.ts
-
 # Docker volumes
 downloads/
 postgres_data/
