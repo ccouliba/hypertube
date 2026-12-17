@@ -41,8 +41,10 @@ apiClient.interceptors.response.use(
     const original: AxiosRequestConfig & { _retry?: boolean } = error.config ?? {}
     const is401 = error.response?.status === 401
     const isRefreshCall = original.url?.includes("/api/auth/refresh")
+    const isAuthCredentialCall = original.url?.includes("/api/auth/login")
+      || original.url?.includes("/api/auth/register")
 
-    if (is401 && !original._retry && !isRefreshCall) {
+    if (is401 && !original._retry && !isRefreshCall && !isAuthCredentialCall) {
       if (_isRefreshing) {
         // Queue the request and replay it once the refresh completes
         return new Promise((resolve, reject) => {
