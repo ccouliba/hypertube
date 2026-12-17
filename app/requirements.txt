@@ -20,12 +20,12 @@ idna==3.11
 itsdangerous==2.2.0
 Jinja2==3.1.6
 PyJWT==2.10.1
-libtorrent==2.0.11
+# libtorrent==2.0.11
 qbittorrent-api
 MarkupSafe==3.0.3
 npm==0.1.1
 optional-django==0.1.0
-psycopg2-binary==2.9.10
+psycopg2-binary==2.9.13
 pycparser==2.23
 python-dotenv==1.2.1
 redis==5.2.1

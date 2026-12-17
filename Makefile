@@ -12,15 +12,17 @@ APP_SERVICE := app
 ifeq ($(NO_COLOR),1)
 GREEN :=
 RED :=
+YELLOW:=
 RESET :=
 else
 GREEN := \033[0;32m
 RED := \033[0;31m
+YELLOW := \033[0;33m
 RESET := \033[0m
 endif
 
 define RUN
-	@printf "[RUN] %s...\n" "$(1)"
+	@printf "$(YELLOW)[RUN]$(RESET) %s...\n" "$(1)"
 	@if $(2); then \
 		printf "$(GREEN)[OK]$(RESET) %s\n" "$(1)"; \
 	else \
