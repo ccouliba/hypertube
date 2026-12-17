@@ -1,7 +1,7 @@
 from unittest.mock import Mock
 
 import pytest
-from app.core.errors.handlers import APIError
+from app.core.errors.handlers import ServiceError
 from app.core.security.jwt_gen import decode_token
 from app.services.auth.models import User
 
@@ -22,17 +22,17 @@ class TestAuthServiceRegister:
         data = user_data.copy()
         data["username"] = test_user.username
         data["email"] = "different@example.com"
-        with pytest.raises(APIError) as exc:
+        with pytest.raises(ServiceError) as exc:
             auth_service.register_user(data)
-        assert exc.value.code == 409
+        assert exc.value.status_code == 409
 
     def test_register_duplicate_email(self, auth_service, test_user, user_data):
         data = user_data.copy()
         data["username"] = "unique_user"
         data["email"] = test_user.email
-        with pytest.raises(APIError) as exc:
+        with pytest.raises(ServiceError) as exc:
             auth_service.register_user(data)
-        assert exc.value.code == 409
+        assert exc.value.status_code == 409
 
 
 class TestAuthServiceAuthenticate:
@@ -48,20 +48,20 @@ class TestAuthServiceAuthenticate:
         assert result["user"]["id"] == test_user.id
 
     def test_auth_invalid_username(self, auth_service):
-        with pytest.raises(APIError) as exc:
+        with pytest.raises(ServiceError) as exc:
             auth_service.authenticate_user({
                 "username": "nonexistent",
                 "password": "Pass123!",
             })
-        assert exc.value.code == 401
+        assert exc.value.status_code == 401
 
     def test_auth_invalid_password(self, auth_service, test_user, user_data):
-        with pytest.raises(APIError) as exc:
+        with pytest.raises(ServiceError) as exc:
             auth_service.authenticate_user({
                 "username": test_user.username,
                 "password": "WrongPass123!",
             })
-        assert exc.value.code == 401
+        assert exc.value.status_code == 401
 
 
 class TestAuthServiceGetUsers:
@@ -72,9 +72,9 @@ class TestAuthServiceGetUsers:
         assert result["email"] == test_user.email
 
     def test_get_user_by_id_not_found(self, auth_service):
-        with pytest.raises(APIError) as exc:
+        with pytest.raises(ServiceError) as exc:
             auth_service.get_user_by_id(9999, base_url="http://localhost:5000")
-        assert exc.value.code == 404
+        assert exc.value.status_code == 404
 
 
 class TestAuthServiceUpdateUser:
@@ -108,23 +108,23 @@ class TestAuthServiceUpdateUser:
     ):
         exists = Mock(return_value=True)
         monkeypatch.setattr(auth_service.user_dao, dao_method, exists)
-        with pytest.raises(APIError) as error:
+        with pytest.raises(ServiceError) as error:
             auth_service.update_user_by_id(test_user.id, {field: value})
-        assert error.value.code == 409
+        assert error.value.status_code == 409
         exists.assert_called_once_with(value)
 
     def test_update_rejects_unsupported_language(self, auth_service, test_user):
-        with pytest.raises(APIError) as error:
+        with pytest.raises(ServiceError) as error:
             auth_service.update_user_by_id(
                 test_user.id,
                 {"language": "de"},
             )
-        assert error.value.code == 400
+        assert error.value.status_code == 400
 
     def test_update_missing_user_returns_not_found(self, auth_service):
-        with pytest.raises(APIError) as error:
+        with pytest.raises(ServiceError) as error:
             auth_service.update_user_by_id(9999, {"firstname": "Missing"})
-        assert error.value.code == 404
+        assert error.value.status_code == 404
 
 
 class TestAuthServiceDeleteUser:
@@ -137,9 +137,9 @@ class TestAuthServiceDeleteUser:
         assert db_session.query(User).filter_by(id=user.id).first() is None
 
     def test_delete_not_found(self, auth_service):
-        with pytest.raises(APIError) as exc:
+        with pytest.raises(ServiceError) as exc:
             auth_service.delete_user_by_id(9999)
-        assert exc.value.code == 404
+        assert exc.value.status_code == 404
 
 
 class TestAuthServiceJWTToken:

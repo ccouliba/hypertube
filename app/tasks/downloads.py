@@ -8,7 +8,7 @@ from app.services import MovieService, TVShowService
 from app.services.video.models import DownloadStatus
 from app.tasks.celery_app import celery_app
 from app.core.configs import CELERY_CONFIG
-from app.core.errors.handlers import APIError
+from app.core.errors.handlers import APIError, ServiceError
 
 logging.basicConfig(level=logging.INFO)
 LOGGER: logging.Logger = logging.getLogger(__name__)
@@ -33,8 +33,9 @@ def _update_progress(
     try:
         video_service.update_download_progress(video_id, progress, status)
         return True
-    except APIError as exc:
-        if exc.code == 404:
+    except (APIError, ServiceError) as exc:
+        status_code = getattr(exc, "code", getattr(exc, "status_code", None))
+        if status_code == 404:
             LOGGER.warning(
                 "Downloads: Ignoring stale task for missing video_id=%s",
                 video_id,
@@ -211,7 +212,7 @@ def process_completed_download(
         try:
             video_service.complete_download(video_id, video_file)
             LOGGER.info(f"Downloads: video_id={video_id} marked COMPLETED — file: {video_file}")
-        except (ValueError, APIError):
+        except (ValueError, APIError, ServiceError):
             LOGGER.warning(f"Downloads: video_id={video_id} not found in DB")
         ext: str = Path(video_file).suffix.lower() # Schedule FFmpeg remux for non-native containers (one-time, async)
         if ext not in _BROWSER_NATIVE:

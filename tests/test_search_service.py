@@ -118,10 +118,10 @@ class TestSearchServiceUnifiedSearch:
         )
 
     def test_search_short_query_error(self, search_service):
-        from app.core.errors.handlers import APIError
-        with pytest.raises(APIError) as exc:
+        from app.core.errors.handlers import ServiceError
+        with pytest.raises(ServiceError) as exc:
             search_service.unified_search("a", page=1, limit=10)
-        assert exc.value.code == 400
+        assert exc.value.status_code == 400
 
     @pytest.mark.parametrize("query", ["Inception", "Breaking Bad", "The Matrix"])
     def test_search_various_queries(self, search_service, mock_provider_registry, query):

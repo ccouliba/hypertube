@@ -2,7 +2,7 @@ from datetime import datetime, timedelta
 from unittest.mock import Mock
 import pytest
 from sqlalchemy.exc import SQLAlchemyError
-from app.core.errors.handlers import APIError
+from app.core.errors.handlers import DatabaseError
 from app.services.auth.dao import RefreshTokenDAO, UserDAO
 from app.services.auth.models import RefreshToken, User
 
@@ -24,10 +24,8 @@ class TestAuthDAOCommitFailures:
     def test_user_create_rolls_back_and_reports_database_error(
         self, user_data, failing_commit
     ):
-        with pytest.raises(APIError) as error:
+        with pytest.raises(DatabaseError):
             UserDAO.create(**user_data)
-        assert error.value.code == 500
-        assert error.value.message == "Database error"
         commit, rollback = failing_commit
         commit.assert_called_once_with()
         rollback.assert_called_once_with()
@@ -35,9 +33,8 @@ class TestAuthDAOCommitFailures:
     def test_user_update_rolls_back_and_reports_database_error(
         self, test_user, failing_commit
     ):
-        with pytest.raises(APIError) as error:
+        with pytest.raises(DatabaseError):
             UserDAO.update(test_user)
-        assert error.value.code == 500
         commit, rollback = failing_commit
         commit.assert_called_once_with()
         rollback.assert_called_once_with()
@@ -45,9 +42,8 @@ class TestAuthDAOCommitFailures:
     def test_user_delete_rolls_back_and_reports_database_error(
         self, test_user, failing_commit
     ):
-        with pytest.raises(APIError) as error:
+        with pytest.raises(DatabaseError):
             UserDAO.delete(test_user)
-        assert error.value.code == 500
         commit, rollback = failing_commit
         commit.assert_called_once_with()
         rollback.assert_called_once_with()
@@ -55,9 +51,8 @@ class TestAuthDAOCommitFailures:
     def test_refresh_token_create_rolls_back_and_reports_database_error(
         self, test_user, failing_commit
     ):
-        with pytest.raises(APIError) as error:
+        with pytest.raises(DatabaseError):
             RefreshTokenDAO.create(test_user.id, expires_days=30)
-        assert error.value.code == 500
         commit, rollback = failing_commit
         commit.assert_called_once_with()
         rollback.assert_called_once_with()
@@ -71,9 +66,8 @@ class TestAuthDAOCommitFailures:
             expires_at=datetime.utcnow() + timedelta(days=1),
             revoked=False,
         )
-        with pytest.raises(APIError) as error:
+        with pytest.raises(DatabaseError):
             RefreshTokenDAO.revoke(token)
-        assert error.value.code == 500
         assert token.revoked is True
         commit, rollback = failing_commit
         commit.assert_called_once_with()

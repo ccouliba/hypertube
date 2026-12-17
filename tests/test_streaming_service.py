@@ -3,7 +3,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from app.core.errors.handlers import APIError
+from app.core.errors.handlers import ServiceError
 from app.services.streaming import service as streaming_service
 
 
@@ -45,11 +45,11 @@ class TestStreamingService:
         assert response.get_data() == b"complete-video"
 
     def test_missing_file_raises_not_found(self, downloads_root):
-        with pytest.raises(APIError) as error:
+        with pytest.raises(ServiceError) as error:
             streaming_service.StreamingService().stream(
                 str(downloads_root / "missing.mp4")
             )
-        assert error.value.code == 404
+        assert error.value.status_code == 404
 
     def test_file_below_streaming_threshold_raises_service_unavailable(
         self, downloads_root, monkeypatch
@@ -57,25 +57,25 @@ class TestStreamingService:
         video_path = downloads_root / "partial.mp4"
         video_path.write_bytes(b"partial")
         monkeypatch.setattr(streaming_service, "MIN_STREAMABLE_BYTES", 100)
-        with pytest.raises(APIError) as error:
+        with pytest.raises(ServiceError) as error:
             streaming_service.StreamingService().stream(str(video_path))
-        assert error.value.code == 503
+        assert error.value.status_code == 503
 
     def test_path_outside_downloads_root_is_rejected(self, downloads_root):
         outside_path = downloads_root.parent / "outside.mp4"
-        with pytest.raises(APIError) as error:
+        with pytest.raises(ServiceError) as error:
             streaming_service.StreamingService().stream(str(outside_path))
-        assert error.value.code == 500
+        assert error.value.status_code == 500
 
     def test_invalid_range_raises_bad_request(self, downloads_root):
         video_path = downloads_root / "movie.mp4"
         video_path.write_bytes(b"0123456789")
-        with pytest.raises(APIError) as error:
+        with pytest.raises(ServiceError) as error:
             streaming_service.StreamingService().stream(
                 str(video_path),
                 "bytes=invalid",
             )
-        assert error.value.code == 400
+        assert error.value.status_code == 400
 
     def test_non_native_file_is_remuxed_to_mp4(self, downloads_root, monkeypatch):
         video_path = downloads_root / "movie.mkv"

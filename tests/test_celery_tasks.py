@@ -3,7 +3,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from app.core.errors.handlers import APIError
+from app.core.errors.handlers import ServiceError
 from app.services.video.models import DownloadStatus
 import app.tasks.downloads as download_tasks
 import app.tasks.maintenance as maintenance_tasks
@@ -187,7 +187,7 @@ class TestMonitorTorrentStatus:
         status = {"progress": 35.5, "state": "downloading", "is_finished": False}
         torrent.get_download_status.return_value = status
         video_service = Mock()
-        video_service.update_download_progress.side_effect = APIError(404)
+        video_service.update_download_progress.side_effect = ServiceError(404)
         schedule_monitor = Mock()
         monkeypatch.setattr(download_tasks, "torrent_service", torrent)
         monkeypatch.setattr(

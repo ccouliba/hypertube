@@ -3,7 +3,7 @@ from datetime import datetime
 from unittest.mock import Mock
 import pytest
 from sqlalchemy.exc import SQLAlchemyError
-from app.core.errors.handlers import APIError
+from app.core.errors.handlers import DatabaseError
 from app.db.session import db
 from app.services.video.models import ContentType, DownloadStatus
 
@@ -183,9 +183,8 @@ class TestVideoDAOCommitFailures:
     def test_create_rolls_back_and_reports_database_error(
         self, movie_service, movie_data, failing_commit
     ):
-        with pytest.raises(APIError) as error:
+        with pytest.raises(DatabaseError):
             movie_service.dao.create(**movie_data)
-        assert error.value.code == 500
         commit, rollback = failing_commit
         commit.assert_called_once_with()
         rollback.assert_called_once_with()
@@ -194,9 +193,8 @@ class TestVideoDAOCommitFailures:
         self, movie_service, created_movie, failing_commit
     ):
         video = movie_service.get_by_id(created_movie["id"])
-        with pytest.raises(APIError) as error:
+        with pytest.raises(DatabaseError):
             movie_service.dao.update(video, rating=9.0)
-        assert error.value.code == 500
         commit, rollback = failing_commit
         commit.assert_called_once_with()
         rollback.assert_called_once_with()
@@ -205,9 +203,8 @@ class TestVideoDAOCommitFailures:
         self, movie_service, created_movie, failing_commit
     ):
         video = movie_service.get_by_id(created_movie["id"])
-        with pytest.raises(APIError) as error:
+        with pytest.raises(DatabaseError):
             movie_service.dao.delete(video)
-        assert error.value.code == 500
         commit, rollback = failing_commit
         commit.assert_called_once_with()
         rollback.assert_called_once_with()
@@ -215,9 +212,8 @@ class TestVideoDAOCommitFailures:
     def test_cleanup_rolls_back_and_reports_database_error(
         self, movie_service, created_movie, failing_commit
     ):
-        with pytest.raises(APIError) as error:
+        with pytest.raises(DatabaseError):
             movie_service.dao.cleanup_old_videos()
-        assert error.value.code == 500
         commit, rollback = failing_commit
         commit.assert_called_once_with()
         rollback.assert_called_once_with()
