@@ -1,32 +1,47 @@
 import pytest
 
+from app.core.configs import PROVIDERS_CONFIG
+
+pytestmark = [
+    pytest.mark.search,
+    pytest.mark.api,
+    pytest.mark.integration,
+    pytest.mark.usefixtures("mock_search_route_service"),
+]
+
 
 class TestSearchRoutesAuth:
 
     def test_search_without_auth(self, client):
-        response = client.get("/api/search/?query=test&page=1&limit=10")
+        response = client.get("/api/search/", query_string={"query": "test"})
+
         assert response.status_code == 401
 
     def test_search_invalid_token(self, client, invalid_auth_headers):
-        response = client.get("/api/search/?query=test&page=1&limit=10", headers=invalid_auth_headers)
+        response = client.get(
+            "/api/search/",
+            query_string={"query": "test"},
+            headers=invalid_auth_headers,
+        )
+
         assert response.status_code == 401
 
-    def test_search_valid_token(self, client, auth_headers):
-        response = client.get("/api/search/?query=test&page=1&limit=10", headers=auth_headers)
-        assert response.status_code in [200, 400]
+    def test_search_valid_token(self, client, auth_headers, mock_search_route_service):
+        response = client.get(
+            "/api/search/",
+            query_string={"query": "test", "page": 2, "limit": 5},
+            headers=auth_headers,
+        )
 
-
-class TestSearchRoutesPopular:
-
-    def test_popular_no_query(self, client, auth_headers):
-        response = client.get("/api/search/?page=1&limit=10", headers=auth_headers)
         assert response.status_code == 200
-        data = response.get_json()
-        assert any(key in data for key in ["movies", "tv_shows", "results"])
-
-    def test_popular_custom_limit(self, client, auth_headers):
-        response = client.get("/api/search/?page=1&limit=20", headers=auth_headers)
-        assert response.status_code == 200
+        assert response.get_json() == {
+            "movies": {"results": [], "total_results": 0, "total_pages": 0},
+            "tv_shows": {"results": [], "total_results": 0, "total_pages": 0},
+            "page": 2,
+            "limit": 5,
+            "query": "test",
+        }
+        mock_search_route_service.unified_search.assert_called_once_with("test", 2, 5)
 
 
 class TestSearchRoutesQueries:
@@ -34,59 +49,134 @@ class TestSearchRoutesQueries:
     @pytest.mark.parametrize("query", [
         "Breaking Bad", "Game of Thrones", "Inception", "The Matrix",
     ])
-    def test_search_queries(self, client, auth_headers, query):
-        response = client.get(f"/api/search/?query={query}&page=1&limit=10", headers=auth_headers)
-        assert response.status_code == 200
+    def test_search_forwards_query(
+        self, client, auth_headers, mock_search_route_service, query
+    ):
+        response = client.get(
+            "/api/search/",
+            query_string={"query": query},
+            headers=auth_headers,
+        )
 
-    def test_search_empty_results(self, client, auth_headers):
-        response = client.get("/api/search/?query=zzzzzzzzzzz&page=1&limit=10", headers=auth_headers)
         assert response.status_code == 200
+        assert response.get_json()["query"] == query
+        mock_search_route_service.unified_search.assert_called_once_with(
+            query,
+            1,
+            PROVIDERS_CONFIG["pagination"]["max_per_page"],
+        )
 
-    def test_search_special_chars(self, client, auth_headers):
-        response = client.get("/api/search/?query=C++&page=1&limit=10", headers=auth_headers)
-        assert response.status_code in [200, 400]
+    def test_empty_query_returns_popular_results(
+        self, client, auth_headers, mock_search_route_service
+    ):
+        response = client.get("/api/search/", headers=auth_headers)
 
-    def test_search_unicode(self, client, auth_headers):
-        response = client.get("/api/search/?query=Amelie&page=1&limit=10", headers=auth_headers)
         assert response.status_code == 200
+        assert response.get_json()["movies"]["results"] == []
+        assert response.get_json()["tv_shows"]["results"] == []
+        mock_search_route_service.unified_search.assert_called_once_with(
+            "",
+            1,
+            PROVIDERS_CONFIG["pagination"]["max_per_page"],
+        )
+
+    @pytest.mark.parametrize("query", ["C++", "Amélie", "'; DROP TABLE videos; --"])
+    def test_search_preserves_query_text(
+        self, client, auth_headers, mock_search_route_service, query
+    ):
+        response = client.get(
+            "/api/search/",
+            query_string={"query": query},
+            headers=auth_headers,
+        )
+
+        assert response.status_code == 200
+        assert response.get_json()["query"] == query
+        mock_search_route_service.unified_search.assert_called_once_with(
+            query,
+            1,
+            PROVIDERS_CONFIG["pagination"]["max_per_page"],
+        )
+
+    def test_query_shorter_than_two_characters_is_rejected(
+        self, client, auth_headers, mock_search_route_service
+    ):
+        response = client.get(
+            "/api/search/",
+            query_string={"query": "a"},
+            headers=auth_headers,
+        )
+
+        assert response.status_code == 400
+        assert response.get_json()["status_code"] == 400
+        mock_search_route_service.unified_search.assert_not_called()
 
 
 class TestSearchRoutesPagination:
 
     @pytest.mark.parametrize("page,limit", [
-        (1, 10), (1, 20), (2, 10), (1, 50),
+        (1, 10), (2, 20), (1, 50),
     ])
-    def test_pagination_valid(self, client, auth_headers, page, limit):
-        response = client.get(f"/api/search/?query=test&page={page}&limit={limit}", headers=auth_headers)
+    def test_valid_pagination_is_forwarded(
+        self, client, auth_headers, mock_search_route_service, page, limit
+    ):
+        response = client.get(
+            "/api/search/",
+            query_string={"query": "test", "page": page, "limit": limit},
+            headers=auth_headers,
+        )
+
         assert response.status_code == 200
+        assert response.get_json()["page"] == page
+        assert response.get_json()["limit"] == limit
+        mock_search_route_service.unified_search.assert_called_once_with(
+            "test", page, limit
+        )
 
     @pytest.mark.parametrize("page,limit", [
         (0, 10), (1, 0), (-1, 10), (1, -10),
     ])
-    def test_pagination_invalid(self, client, auth_headers, page, limit):
-        response = client.get(f"/api/search/?query=test&page={page}&limit={limit}", headers=auth_headers)
-        assert response.status_code in [200, 400]
+    def test_invalid_pagination_returns_validation_error(
+        self, client, auth_headers, mock_search_route_service, page, limit
+    ):
+        response = client.get(
+            "/api/search/",
+            query_string={"query": "test", "page": page, "limit": limit},
+            headers=auth_headers,
+        )
 
-    def test_pagination_missing_page(self, client, auth_headers):
-        response = client.get("/api/search/?query=test&limit=10", headers=auth_headers)
+        assert response.status_code == 422
+        assert response.get_json()["status_code"] == 422
+        mock_search_route_service.unified_search.assert_not_called()
+
+    def test_missing_page_and_limit_use_schema_defaults(
+        self, client, auth_headers, mock_search_route_service
+    ):
+        response = client.get(
+            "/api/search/",
+            query_string={"query": "test"},
+            headers=auth_headers,
+        )
+
         assert response.status_code == 200
+        mock_search_route_service.unified_search.assert_called_once_with(
+            "test",
+            1,
+            PROVIDERS_CONFIG["pagination"]["max_per_page"],
+        )
 
-    def test_pagination_missing_limit(self, client, auth_headers):
-        response = client.get("/api/search/?query=test&page=1", headers=auth_headers)
-        assert response.status_code == 200
 
+class TestSearchRoutesValidation:
 
-class TestSearchRoutesSecurity:
+    def test_query_over_schema_limit_returns_validation_error(
+        self, client, auth_headers, mock_search_route_service
+    ):
+        response = client.get(
+            "/api/search/",
+            query_string={"query": "x" * 101},
+            headers=auth_headers,
+        )
 
-    def test_sql_injection_attempt(self, client, auth_headers):
-        response = client.get("/api/search/?query='; DROP TABLE videos; --&page=1", headers=auth_headers)
-        assert response.status_code in [200, 400]
-
-    def test_xss_attempt(self, client, auth_headers):
-        response = client.get("/api/search/?query=<script>alert('xss')</script>&page=1", headers=auth_headers)
-        assert response.status_code in [200, 400]
-
-    def test_long_query(self, client, auth_headers):
-        long_query = "a" * 1000
-        response = client.get(f"/api/search/?query={long_query}&page=1", headers=auth_headers)
-        assert response.status_code in [200, 400, 414]
+        assert response.status_code == 422
+        assert response.get_json()["status_code"] == 422
+        mock_search_route_service.unified_search.assert_not_called()

@@ -1,7 +1,8 @@
 import pytest
 import json
-from unittest.mock import Mock, MagicMock, patch
 from app.services.video.models import DownloadStatus
+
+pytestmark = [pytest.mark.search, pytest.mark.integration]
 
 
 class TestSearchServicePopular:
@@ -25,12 +26,19 @@ class TestSearchServicePopular:
         assert len(result["tv_shows"]["results"]) > 0
 
     def test_popular_pagination(self, search_service, mock_provider_registry, search_result_movie):
-        movies = [search_result_movie.copy() for _ in range(30)]
+        movies = [
+            {**search_result_movie, "title": f"Movie {index:02d}", "rating": index}
+            for index in range(25)
+        ]
         mock_provider_registry.get_movies_only.return_value = movies
         mock_provider_registry.get_tvshows_only.return_value = []
-        result1 = search_service.get_popular(page=1, limit=10)
-        result2 = search_service.get_popular(page=2, limit=10)
-        assert result1["page"] == 1 and result2["page"] == 2
+        result = search_service.get_popular(page=2, limit=10)
+
+        assert result["movies"]["total_results"] == 25
+        assert result["movies"]["total_pages"] == 3
+        assert [movie["title"] for movie in result["movies"]["results"]] == [
+            f"Movie {index:02d}" for index in range(14, 4, -1)
+        ]
 
     def test_popular_cache_hit(self, search_service, mock_redis, mock_provider_registry, search_result_movie):
         cache_data = {"movies": [search_result_movie], "tv_shows": []}
@@ -92,46 +100,122 @@ class TestSearchServiceUnifiedSearch:
         assert "movies" in result and "tv_shows" in result
 
     def test_search_with_query(self, search_service, mock_provider_registry, search_result_movie):
-        mock_provider_registry.search.return_value = [search_result_movie]
+        mock_provider_registry.search_all.return_value = {
+            "results": [search_result_movie.copy()],
+            "total_results": 1,
+            "total_pages": 1,
+        }
         result = search_service.unified_search("Inception", page=1, limit=10)
-        assert result is not None
+
+        assert result["query"] == "Inception"
+        assert result["movies"]["total_results"] == 1
+        assert result["movies"]["results"][0]["title"] == "Inception"
+        assert result["tv_shows"]["results"] == []
+        mock_provider_registry.search_all.assert_called_once_with(
+            "Inception",
+            sort_by="rating",
+            order="desc",
+            page=1,
+            limit=40,
+        )
 
     def test_search_short_query_error(self, search_service):
         from app.core.errors.handlers import APIError
-        with pytest.raises(APIError):
+        with pytest.raises(APIError) as exc:
             search_service.unified_search("a", page=1, limit=10)
+        assert exc.value.code == 400
 
     @pytest.mark.parametrize("query", ["Inception", "Breaking Bad", "The Matrix"])
     def test_search_various_queries(self, search_service, mock_provider_registry, query):
-        mock_provider_registry.search.return_value = []
+        mock_provider_registry.search_all.return_value = {
+            "results": [],
+            "total_results": 0,
+            "total_pages": 0,
+        }
         result = search_service.unified_search(query, page=1, limit=10)
-        assert result is not None
+
+        assert result["query"] == query
+        assert result["movies"]["results"] == []
+        assert result["tv_shows"]["results"] == []
+        mock_provider_registry.search_all.assert_called_once_with(
+            query,
+            sort_by="rating",
+            order="desc",
+            page=1,
+            limit=40,
+        )
 
     def test_search_pagination(self, search_service, mock_provider_registry, search_result_movie):
-        movies = [search_result_movie.copy() for _ in range(50)]
-        mock_provider_registry.search.return_value = movies
-        result = search_service.unified_search("test", page=1, limit=10)
-        assert len(result.get("results", [])) <= 10
+        movies = [
+            {**search_result_movie, "title": f"Movie {index:02d}"}
+            for index in range(25)
+        ]
+        mock_provider_registry.search_all.return_value = {
+            "results": movies,
+            "total_results": len(movies),
+            "total_pages": 1,
+        }
+
+        result = search_service.unified_search("test", page=2, limit=10)
+
+        assert result["movies"]["total_results"] == 25
+        assert result["movies"]["total_pages"] == 3
+        assert [movie["title"] for movie in result["movies"]["results"]] == [
+            f"Movie {index:02d}" for index in range(10, 20)
+        ]
+        mock_provider_registry.search_all.assert_called_once_with(
+            "test",
+            sort_by="rating",
+            order="desc",
+            page=1,
+            limit=40,
+        )
 
 
 class TestSearchServiceEdgeCases:
 
     def test_unicode_query(self, search_service, mock_provider_registry):
-        mock_provider_registry.search.return_value = []
+        mock_provider_registry.search_all.return_value = {
+            "results": [],
+            "total_results": 0,
+            "total_pages": 0,
+        }
         result = search_service.unified_search("Amélie", page=1, limit=10)
-        assert result is not None
+
+        assert result["query"] == "Amélie"
+        mock_provider_registry.search_all.assert_called_once_with(
+            "Amélie",
+            sort_by="rating",
+            order="desc",
+            page=1,
+            limit=40,
+        )
 
     def test_special_characters_query(self, search_service, mock_provider_registry):
-        mock_provider_registry.search.return_value = []
-        result = search_service.unified_search("Game of Thrones", page=1, limit=10)
-        assert result is not None
+        query = "'; DROP TABLE videos; --"
+        mock_provider_registry.search_all.return_value = {
+            "results": [],
+            "total_results": 0,
+            "total_pages": 0,
+        }
+        result = search_service.unified_search(query, page=1, limit=10)
+
+        assert result["query"] == query
+        mock_provider_registry.search_all.assert_called_once_with(
+            query,
+            sort_by="rating",
+            order="desc",
+            page=1,
+            limit=40,
+        )
 
     def test_popular_redis_error(self, search_service, mock_redis, mock_provider_registry):
         mock_redis.get.side_effect = Exception("Redis error")
         mock_provider_registry.get_movies_only.return_value = []
         mock_provider_registry.get_tvshows_only.return_value = []
         result = search_service.get_popular(page=1, limit=10)
-        assert result is not None
+        assert result["movies"]["results"] == []
+        assert result["tv_shows"]["results"] == []
 
     def test_paginate_empty_list(self, search_service):
         result = search_service._paginate_results([], page=1, limit=10)
@@ -140,13 +224,6 @@ class TestSearchServiceEdgeCases:
     def test_paginate_single_page(self, search_service, search_result_movie):
         movies = [search_result_movie.copy() for _ in range(5)]
         result = search_service._paginate_results(movies, page=1, limit=10)
-        assert len(result["results"]) == 5 and result["total_results"] == 5
-
-    @pytest.mark.parametrize("page,limit", [(0, 10), (1, 0), (-1, -1)])
-    def test_paginate_invalid_params(self, search_service, search_result_movie, page, limit):
-        movies = [search_result_movie.copy() for _ in range(10)]
-        try:
-            result = search_service._paginate_results(movies, page=page, limit=limit)
-            assert isinstance(result, dict) and "results" in result
-        except (ValueError, IndexError, ZeroDivisionError):
-            pass
+        assert len(result["results"]) == 5
+        assert result["total_results"] == 5
+        assert result["total_pages"] == 1

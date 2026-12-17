@@ -5,18 +5,28 @@ Provides mocks and test data for all test modules
 import os
 import pytest
 from unittest.mock import MagicMock, patch
-from datetime import datetime, timedelta
 
 
 os.environ["FLASK_ENV"] = "testing"
-os.environ["DATABASE_URL"] = "sqlite:///:memory:"
-os.environ["REDIS_HOST"] = "localhost"
-os.environ["REDIS_PORT"] = "6379"
 os.environ["DOWNLOAD_DIR"] = "/tmp/test-downloads"
+os.environ.setdefault("JWT_SECRET_KEY", "test-secret-key")
 from pathlib import Path
 Path("/tmp/test-downloads").mkdir(parents=True, exist_ok=True)
 from app.core.configs import QBT_CONFIG
 QBT_CONFIG["downloads"]["directory"] = "/tmp/test-downloads"
+
+_qbittorrent_client = MagicMock()
+_qbittorrent_client.auth_log_in.return_value = True
+_qbittorrent_client.app_version.return_value = "test"
+_qbittorrent_client_patcher = patch(
+    "qbittorrentapi.Client",
+    return_value=_qbittorrent_client,
+)
+_qbittorrent_client_patcher.start()
+
+
+def pytest_unconfigure(config):
+    _qbittorrent_client_patcher.stop()
 
 
 @pytest.fixture(scope="session")
@@ -46,8 +56,6 @@ def app_context(app):
     """Application context for tests"""
     with app.app_context():
         yield
-        from app.db.session import db
-        db.session.rollback()
 
 
 @pytest.fixture(scope="function")
@@ -106,7 +114,7 @@ def valid_jwt_token(test_user):
     import os
     payload = {"user_id": test_user.id, "username": test_user.username}
     expiration = timedelta(hours=24)
-    secret = os.getenv("JWT_SECRET_KEY", "test-secret-key")
+    secret = os.environ["JWT_SECRET_KEY"]
     return generate_token(payload, expiration, secret)
 
 
@@ -251,6 +259,25 @@ def mock_provider_registry(monkeypatch):
 
 
 @pytest.fixture
+def mock_search_route_service(monkeypatch):
+    """Keep search route tests independent of external providers."""
+    mock_service = MagicMock()
+
+    def search_response(query: str, page: int, limit: int) -> dict:
+        return {
+            "movies": {"results": [], "total_results": 0, "total_pages": 0},
+            "tv_shows": {"results": [], "total_results": 0, "total_pages": 0},
+            "page": page,
+            "limit": limit,
+            "query": query,
+        }
+
+    mock_service.unified_search.side_effect = search_response
+    monkeypatch.setattr("app.api.search.search_service", mock_service)
+    return mock_service
+
+
+@pytest.fixture
 def auth_service(db_session):
     """AuthService instance for testing"""
     from app.services.auth.service import AuthService
@@ -374,7 +401,11 @@ def cleanup_after_tests(app_context):
     """Cleanup after each test"""
     yield
     from app.db.session import db
-    db.session.rollback()
+    db.session.remove()
+    for table in reversed(db.metadata.sorted_tables):
+        db.session.execute(table.delete())
+    db.session.commit()
+    db.session.remove()
 
 @pytest.fixture(scope="session", autouse=True)
 def ensure_test_dirs():

@@ -1,192 +1,272 @@
 import pytest
 
+pytestmark = [pytest.mark.video, pytest.mark.api, pytest.mark.integration]
+
 
 class TestVideoRoutesAuth:
 
     def test_get_without_auth(self, client):
         response = client.get("/api/video/")
+
         assert response.status_code == 401
+        assert response.get_json()["status_code"] == 401
 
     def test_get_invalid_token(self, client, invalid_auth_headers):
         response = client.get("/api/video/", headers=invalid_auth_headers)
+
         assert response.status_code == 401
+        assert response.get_json()["status_code"] == 401
 
     def test_get_valid_auth(self, client, auth_headers):
         response = client.get("/api/video/", headers=auth_headers)
+
         assert response.status_code == 200
+        assert response.get_json()["videos"] == []
+
+    def test_mutations_require_auth(self, client):
+        patch_response = client.patch(
+            "/api/video/1",
+            query_string={"content_type": "movie"},
+            json={"rating": 9.0},
+        )
+        delete_response = client.delete(
+            "/api/video/1",
+            query_string={"content_type": "movie"},
+        )
+
+        assert patch_response.status_code == 401
+        assert delete_response.status_code == 401
 
 
 class TestVideoRoutesGetAll:
 
     def test_all_empty(self, client, auth_headers):
-        response = client.get("/api/video/?content_type=all", headers=auth_headers)
-        assert response.status_code == 200
-        assert response.get_json()["total"] == 0
+        response = client.get(
+            "/api/video/",
+            query_string={"content_type": "all"},
+            headers=auth_headers,
+        )
 
-    def test_returns_structure(self, client, auth_headers):
-        response = client.get("/api/video/?content_type=all", headers=auth_headers)
         assert response.status_code == 200
-        data = response.get_json()
-        assert "videos" in data and "total" in data
+        assert response.get_json() == {
+            "videos": [],
+            "total": 0,
+            "movies_count": 0,
+            "tvshows_count": 0,
+        }
 
     @pytest.mark.parametrize("content_type", ["all", "movie", "tv_show"])
-    def test_filter_by_type(self, client, auth_headers, content_type):
-        response = client.get(f"/api/video/?content_type={content_type}", headers=auth_headers)
-        assert response.status_code == 200
+    def test_filter_by_type(
+        self, client, auth_headers, content_type, created_movie, created_tvshow
+    ):
+        response = client.get(
+            "/api/video/",
+            query_string={"content_type": content_type},
+            headers=auth_headers,
+        )
 
-    def test_default_type(self, client, auth_headers):
+        assert response.status_code == 200
+        data = response.get_json()
+        if content_type == "all":
+            assert data["total"] == 2
+            assert data["movies_count"] == 1
+            assert data["tvshows_count"] == 1
+            assert {video["content_type"] for video in data["videos"]} == {
+                "movie",
+                "tv_show",
+            }
+        else:
+            assert data["content_type"] == content_type
+            assert data["total"] == 1
+            assert data["videos"][0]["id"] == (
+                created_movie["id"] if content_type == "movie" else created_tvshow["id"]
+            )
+
+    def test_content_type_defaults_to_all(self, client, auth_headers):
         response = client.get("/api/video/", headers=auth_headers)
-        assert response.status_code == 200
 
-    def test_invalid_type(self, client, auth_headers):
-        response = client.get("/api/video/?content_type=invalid", headers=auth_headers)
-        assert response.status_code in [400, 200]
+        assert response.status_code == 200
+        assert response.get_json()["movies_count"] == 0
+        assert response.get_json()["tvshows_count"] == 0
+
+    def test_invalid_type_returns_validation_error(self, client, auth_headers):
+        response = client.get(
+            "/api/video/",
+            query_string={"content_type": "invalid"},
+            headers=auth_headers,
+        )
+
+        assert response.status_code == 422
+        assert response.get_json()["status_code"] == 422
 
 
 class TestVideoRoutesGetById:
 
-    def test_get_by_id(self, client, auth_headers, movie_service, movie_data):
-        created = movie_service.dao.create(**movie_data)
-        response = client.get(f"/api/video/{created.id}?content_type=movie", headers=auth_headers)
+    def test_get_by_id(self, client, auth_headers, created_movie):
+        response = client.get(
+            f"/api/video/{created_movie['id']}",
+            query_string={"content_type": "movie"},
+            headers=auth_headers,
+        )
+
         assert response.status_code == 200
-        assert response.get_json()["id"] == created.id
+        assert response.get_json()["id"] == created_movie["id"]
+        assert response.get_json()["title"] == created_movie["title"]
+        assert response.get_json()["content_type"] == "movie"
 
     def test_not_found(self, client, auth_headers):
-        response = client.get("/api/video/9999?content_type=movie", headers=auth_headers)
+        response = client.get(
+            "/api/video/9999",
+            query_string={"content_type": "movie"},
+            headers=auth_headers,
+        )
+
         assert response.status_code == 404
+        assert response.get_json()["status_code"] == 404
 
-    def test_missing_content_type(self, client, auth_headers, movie_service, movie_data):
-        created = movie_service.dao.create(**movie_data)
-        response = client.get(f"/api/video/{created.id}", headers=auth_headers)
-        assert response.status_code in [200, 400]
+    def test_missing_content_type_returns_validation_error(
+        self, client, auth_headers
+    ):
+        response = client.get("/api/video/1", headers=auth_headers)
 
-    def test_without_auth(self, client, movie_service, movie_data):
-        created = movie_service.dao.create(**movie_data)
-        response = client.get(f"/api/video/{created.id}?content_type=movie")
-        assert response.status_code == 401
+        assert response.status_code == 422
+        assert response.get_json()["status_code"] == 422
 
     @pytest.mark.parametrize("video_id", [0, -1, 99999, "invalid"])
-    def test_invalid_ids(self, client, auth_headers, video_id):
-        response = client.get(f"/api/video/{video_id}?content_type=movie", headers=auth_headers)
-        assert response.status_code in [400, 404]
+    def test_invalid_ids_return_not_found(self, client, auth_headers, video_id):
+        response = client.get(
+            f"/api/video/{video_id}",
+            query_string={"content_type": "movie"},
+            headers=auth_headers,
+        )
+
+        assert response.status_code == 404
+        assert response.get_json()["status_code"] == 404
 
 
 class TestVideoRoutesUpdate:
 
-    def test_update_success(self, client, auth_headers, movie_service, movie_data):
-        created = movie_service.dao.create(**movie_data)
+    def test_update_rating(self, client, auth_headers, created_movie):
         response = client.patch(
-            f"/api/video/{created.id}?content_type=movie",
+            f"/api/video/{created_movie['id']}",
+            query_string={"content_type": "movie"},
             json={"rating": 9.5},
             headers=auth_headers,
-            content_type="application/json"
         )
+
         assert response.status_code == 200
-
-    def test_update_status(self, client, auth_headers, movie_service, movie_data):
-        created = movie_service.dao.create(**movie_data)
-        response = client.patch(
-            f"/api/video/{created.id}?content_type=movie",
-            json={"download_status": "downloading"},
-            headers=auth_headers,
-            content_type="application/json"
-        )
-        assert response.status_code == 200
-
-    def test_update_not_found(self, client, auth_headers):
-        response = client.patch(
-            "/api/video/9999?content_type=movie",
-            json={"rating": 9.0},
-            headers=auth_headers,
-            content_type="application/json"
-        )
-        assert response.status_code == 404
-
-    def test_update_without_auth(self, client, movie_service, movie_data):
-        created = movie_service.dao.create(**movie_data)
-        response = client.patch(
-            f"/api/video/{created.id}?content_type=movie",
-            json={"rating": 9.0},
-            content_type="application/json"
-        )
-        assert response.status_code == 401
+        assert response.get_json()["rating"] == 9.5
 
     @pytest.mark.parametrize("field,value", [
-        ("rating", 9.5), ("download_progress", 50), ("download_status", "downloading"),
+        ("title", "Updated title"),
+        ("year", 2020),
+        ("rating", 9.5),
+        ("genres", ["Drama"]),
+        ("synopsis", "Updated synopsis"),
     ])
-    def test_update_fields(self, client, auth_headers, movie_service, movie_data, field, value):
-        created = movie_service.dao.create(**movie_data)
+    def test_update_supported_fields(
+        self, client, auth_headers, created_movie, field, value
+    ):
         response = client.patch(
-            f"/api/video/{created.id}?content_type=movie",
+            f"/api/video/{created_movie['id']}",
+            query_string={"content_type": "movie"},
             json={field: value},
             headers=auth_headers,
-            content_type="application/json"
         )
+
         assert response.status_code == 200
+        assert response.get_json()[field] == value
+
+    def test_empty_title_returns_validation_error(
+        self, client, auth_headers, created_movie
+    ):
+        response = client.patch(
+            f"/api/video/{created_movie['id']}",
+            query_string={"content_type": "movie"},
+            json={"title": ""},
+            headers=auth_headers,
+        )
+
+        assert response.status_code == 422
+        assert response.get_json()["status_code"] == 422
+
+    def test_not_found(self, client, auth_headers):
+        response = client.patch(
+            "/api/video/9999",
+            query_string={"content_type": "movie"},
+            json={"rating": 9.0},
+            headers=auth_headers,
+        )
+
+        assert response.status_code == 404
+        assert response.get_json()["status_code"] == 404
+
+    def test_empty_patch_leaves_video_unchanged(
+        self, client, auth_headers, created_movie
+    ):
+        response = client.patch(
+            f"/api/video/{created_movie['id']}",
+            query_string={"content_type": "movie"},
+            json={},
+            headers=auth_headers,
+        )
+
+        assert response.status_code == 200
+        assert response.get_json()["title"] == created_movie["title"]
+        assert response.get_json()["rating"] == created_movie["rating"]
+
+
+class TestVideoRoutesDownloadValidation:
+
+    @pytest.mark.parametrize("torrent_url", ["", None])
+    def test_download_requires_nonempty_torrent_url(
+        self, client, auth_headers, torrent_url
+    ):
+        response = client.post(
+            "/api/video/download",
+            query_string={"content_type": "movie"},
+            json={
+                "title": "Test movie",
+                "torrent_hash": "test-hash",
+                "torrent_url": torrent_url,
+            },
+            headers=auth_headers,
+        )
+
+        assert response.status_code == 422
+        assert response.get_json()["status_code"] == 422
 
 
 class TestVideoRoutesDelete:
 
-    def test_delete_success(self, client, auth_headers, movie_service, movie_data):
-        created = movie_service.dao.create(**movie_data)
-        response = client.delete(f"/api/video/{created.id}?content_type=movie", headers=auth_headers)
-        assert response.status_code == 200
-
-    def test_delete_not_found(self, client, auth_headers):
-        response = client.delete("/api/video/9999?content_type=movie", headers=auth_headers)
-        assert response.status_code == 404
-
-    def test_delete_without_auth(self, client, movie_service, movie_data):
-        created = movie_service.dao.create(**movie_data)
-        response = client.delete(f"/api/video/{created.id}?content_type=movie")
-        assert response.status_code == 401
-
-    def test_delete_twice(self, client, auth_headers, movie_service, movie_data):
-        created = movie_service.dao.create(**movie_data)
-        video_id = created.id
-        response1 = client.delete(f"/api/video/{video_id}?content_type=movie", headers=auth_headers)
-        assert response1.status_code == 200
-        response2 = client.delete(f"/api/video/{video_id}?content_type=movie", headers=auth_headers)
-        assert response2.status_code == 404
-
-
-class TestVideoRoutesResponseFormat:
-
-    def test_list_format(self, client, auth_headers, movie_service, movie_data):
-        movie_service.dao.create(**movie_data)
-        response = client.get("/api/video/?content_type=movie", headers=auth_headers)
-        assert response.status_code == 200
-        data = response.get_json()
-        assert isinstance(data.get("videos"), list) and "total" in data
-
-    def test_single_format(self, client, auth_headers, movie_service, movie_data):
-        created = movie_service.dao.create(**movie_data)
-        response = client.get(f"/api/video/{created.id}?content_type=movie", headers=auth_headers)
-        assert response.status_code == 200
-        data = response.get_json()
-        assert "id" in data and "title" in data
-
-    def test_json_response(self, client, auth_headers):
-        response = client.get("/api/video/?content_type=movie", headers=auth_headers)
-        assert response.content_type.startswith("application/json")
-
-
-class TestVideoRoutesEdgeCases:
-
-    def test_special_chars(self, client, auth_headers):
-        response = client.get("/api/video/?content_type=movie&search=test's", headers=auth_headers)
-        assert response.status_code in [200, 400, 404]
-
-    def test_large_id(self, client, auth_headers):
-        response = client.get("/api/video/999999999?content_type=movie", headers=auth_headers)
-        assert response.status_code == 404
-
-    def test_update_empty_body(self, client, auth_headers, movie_service, movie_data):
-        created = movie_service.dao.create(**movie_data)
-        response = client.patch(
-            f"/api/video/{created.id}?content_type=movie",
-            json={},
+    def test_delete_success(
+        self, client, auth_headers, movie_service, created_movie
+    ):
+        response = client.delete(
+            f"/api/video/{created_movie['id']}",
+            query_string={"content_type": "movie"},
             headers=auth_headers,
-            content_type="application/json"
         )
-        assert response.status_code in [200, 400]
+
+        assert response.status_code == 200
+        assert response.get_json() == {"message": "Video deleted successfully"}
+        assert movie_service.get_by_id(created_movie["id"]) is None
+
+    def test_not_found(self, client, auth_headers):
+        response = client.delete(
+            "/api/video/9999",
+            query_string={"content_type": "movie"},
+            headers=auth_headers,
+        )
+
+        assert response.status_code == 404
+        assert response.get_json()["status_code"] == 404
+
+    def test_delete_same_video_twice(self, client, auth_headers, created_movie):
+        url = f"/api/video/{created_movie['id']}?content_type=movie"
+
+        first_response = client.delete(url, headers=auth_headers)
+        second_response = client.delete(url, headers=auth_headers)
+
+        assert first_response.status_code == 200
+        assert second_response.status_code == 404

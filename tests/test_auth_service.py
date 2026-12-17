@@ -1,8 +1,9 @@
 import pytest
-import json
-import base64
 from app.core.errors.handlers import APIError
+from app.core.security.jwt_gen import decode_token
 from app.services.auth.models import User
+
+pytestmark = [pytest.mark.auth, pytest.mark.integration]
 
 
 class TestAuthServiceRegister:
@@ -34,10 +35,10 @@ class TestAuthServiceRegister:
 
 class TestAuthServiceAuthenticate:
 
-    def test_auth_success(self, auth_service, test_user, user_data):
+    def test_auth_success(self, auth_service, test_user):
         result = auth_service.authenticate_user({
             "username": test_user.username,
-            "password": user_data["password"],
+            "password": test_user._test_password,
         })
         assert result["message"] == "Login successful"
         assert "access_token" in result
@@ -99,12 +100,10 @@ class TestAuthServiceJWTToken:
 
     def test_jwt_contains_user_id(self, auth_service, test_user):
         token = auth_service.generate_jwt_token(test_user)
-        payload_encoded = token.split(".")[1]
-        padding = 4 - len(payload_encoded) % 4
-        if padding != 4:
-            payload_encoded += "=" * padding
-        payload = json.loads(base64.urlsafe_b64decode(payload_encoded))
+        payload = decode_token(token)
+
         assert payload["user_id"] == test_user.id
+        assert payload["username"] == test_user.username
 
     def test_jwt_different_for_different_users(self, auth_service, db_session, user_data):
         auth_service.register_user(user_data)

@@ -1,5 +1,8 @@
 import pytest
-from flask import json as flask_json
+
+import pytest
+
+pytestmark = [pytest.mark.auth, pytest.mark.api, pytest.mark.integration]
 
 
 class TestAuthRoutesRegister:
@@ -33,7 +36,8 @@ class TestAuthRoutesRegister:
         invalid_data = user_data.copy()
         invalid_data[field] = value
         response = client.post("/api/auth/register", json=invalid_data, content_type="application/json")
-        assert response.status_code in [400, 422]
+        assert response.status_code == 422
+        assert response.get_json()["status_code"] == 422
 
 
 class TestAuthRoutesLogin:
@@ -48,8 +52,13 @@ class TestAuthRoutesLogin:
         data = response.get_json()
         assert data["message"] == "Login successful"
         assert "access_token" in data
+        assert "raw_refresh_token" not in data
         assert data["user"]["username"] == test_user.username
         assert data["user"]["email"] == test_user.email
+        refresh_cookie = response.headers["Set-Cookie"]
+        assert "refresh_token=" in refresh_cookie
+        assert "HttpOnly" in refresh_cookie
+        assert "Path=/api/auth" in refresh_cookie
 
     def test_login_invalid_username(self, client):
         response = client.post(
@@ -59,10 +68,10 @@ class TestAuthRoutesLogin:
         )
         assert response.status_code == 401
 
-    def test_login_invalid_password(self, client, user_data):
+    def test_login_invalid_password(self, client, test_user):
         response = client.post(
             "/api/auth/login",
-            json={"username": user_data["username"], "password": "Wrong123!"},
+            json={"username": test_user.username, "password": "Wrong123!"},
             content_type="application/json"
         )
         assert response.status_code == 401
@@ -76,7 +85,70 @@ class TestAuthRoutesLogin:
             json={"username": username, "password": password},
             content_type="application/json"
         )
-        assert response.status_code in [400, 401, 422]
+        assert response.status_code == 422
+        assert response.get_json()["status_code"] == 422
+
+
+class TestAuthRoutesRefresh:
+
+    def test_refresh_rotates_refresh_cookie(self, client, test_user):
+        client.post(
+            "/api/auth/login",
+            json={
+                "username": test_user.username,
+                "password": test_user._test_password,
+            },
+        )
+        old_refresh_cookie = client.get_cookie(
+            "refresh_token",
+            path="/api/auth",
+        )
+
+        response = client.post("/api/auth/refresh")
+        new_refresh_cookie = client.get_cookie(
+            "refresh_token",
+            path="/api/auth",
+        )
+
+        assert response.status_code == 200
+        assert response.get_json()["access_token"]
+        assert "raw_refresh_token" not in response.get_json()
+        assert old_refresh_cookie is not None
+        assert new_refresh_cookie is not None
+        assert new_refresh_cookie.value != old_refresh_cookie.value
+
+    def test_refresh_without_cookie_is_unauthorized(self, client):
+        response = client.post("/api/auth/refresh")
+
+        assert response.status_code == 401
+        assert response.get_json()["message"] == "Unauthorized"
+
+
+class TestAuthRoutesLogout:
+
+    def test_logout_revokes_refresh_cookie(self, client, test_user):
+        client.post(
+            "/api/auth/login",
+            json={
+                "username": test_user.username,
+                "password": test_user._test_password,
+            },
+        )
+        refresh_cookie = client.get_cookie(
+            "refresh_token",
+            path="/api/auth",
+        )
+
+        response = client.post("/api/auth/logout")
+
+        assert response.status_code == 200
+        assert response.get_json() == {"message": "Logged out successfully"}
+        assert refresh_cookie is not None
+        assert "Max-Age=0" in response.headers["Set-Cookie"]
+
+        client.set_cookie("refresh_token", refresh_cookie.value, path="/api/auth")
+        refresh_response = client.post("/api/auth/refresh")
+        assert refresh_response.status_code == 401
 
 
 class TestAuthRoutesGetUsers:
@@ -84,12 +156,19 @@ class TestAuthRoutesGetUsers:
     def test_get_user_by_id_success(self, client, test_user, auth_headers):
         response = client.get(f"/api/auth/users/{test_user.id}", headers=auth_headers)
         assert response.status_code == 200
-        data = response.get_json()
-        assert data["username"] == test_user.username
+        assert response.get_json() == {
+            "username": test_user.username,
+            "email": test_user.email,
+            "firstname": test_user.firstname,
+            "lastname": test_user.lastname,
+            "language": "en",
+            "profile_picture": "http://localhost/static/profile_pictures/default.png",
+        }
 
     def test_get_user_by_id_not_found(self, client, auth_headers):
         response = client.get("/api/auth/users/9999", headers=auth_headers)
         assert response.status_code == 404
+        assert response.get_json()["status_code"] == 404
 
     def test_get_user_by_id_without_auth(self, client, test_user):
         response = client.get(f"/api/auth/users/{test_user.id}")
@@ -101,8 +180,7 @@ class TestAuthRoutesDeleteUser:
     def test_delete_user_success(self, client, test_user, auth_headers):
         response = client.delete(f"/api/auth/users/{test_user.id}", headers=auth_headers)
         assert response.status_code == 200
-        data = response.get_json()
-        assert data["message"] == "User deleted successfully"
+        assert response.get_json() == {"message": "User deleted successfully"}
 
     def test_delete_user_not_found(self, client, auth_headers):
         response = client.delete("/api/auth/users/9999", headers=auth_headers)

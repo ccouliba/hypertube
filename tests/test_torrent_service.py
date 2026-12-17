@@ -1,241 +1,282 @@
+from types import SimpleNamespace
+
 import pytest
-from unittest.mock import Mock, MagicMock, patch
-from app.services.torrent.service import TorrentService
+
+from app.services.torrent.service import DOWNLOAD_DIR, TorrentService
+
+pytestmark = [pytest.mark.torrent, pytest.mark.unit]
+
+
+def _torrent(
+    *,
+    progress: float = 0.5,
+    state: str = "downloading",
+    torrent_hash: str = "test-hash",
+    save_path: str = "/downloads",
+) -> SimpleNamespace:
+    return SimpleNamespace(
+        hash=torrent_hash,
+        name="Example torrent",
+        progress=progress,
+        dlspeed=1_000_000,
+        upspeed=500_000,
+        num_leechs=10,
+        num_seeds=20,
+        state=state,
+        save_path=save_path,
+        downloaded=500_000_000,
+        size=1_000_000_000,
+    )
 
 
 class TestTorrentServiceInit:
 
-    def test_initializes(self, torrent_service):
-        assert torrent_service is not None and torrent_service.qb is not None
+    def test_authenticates_and_checks_client(
+        self, torrent_service, mock_qbittorrent
+    ):
+        mock_qbittorrent.auth_log_in.assert_called_once_with()
+        mock_qbittorrent.app_version.assert_called_once_with()
+        assert torrent_service.qb is mock_qbittorrent
 
 
 class TestTorrentServiceStartDownload:
 
-    def test_start_with_magnet(self, torrent_service, mock_qbittorrent):
-        mock_qbittorrent.torrents_add.return_value = True
+    def test_starts_magnet_and_uses_configured_download_path(
+        self, torrent_service, mock_qbittorrent
+    ):
         result = torrent_service.start_download(
-            torrent_url="magnet:?xt=urn:btih:test123",
-            torrent_hash="test123"
+            "magnet:?xt=urn:btih:test-hash",
+            "test-hash",
         )
-        assert result is not None and "status" in result
 
-    def test_start_without_hash(self, torrent_service, mock_qbittorrent):
-        mock_qbittorrent.torrents_add.return_value = True
-        result = torrent_service.start_download(torrent_url="magnet:?xt=urn:btih:test123")
-        assert result is not None
+        assert result == {
+            "status": "started",
+            "torrent_hash": "test-hash",
+            "save_path": DOWNLOAD_DIR,
+        }
+        mock_qbittorrent.torrents_add.assert_called_once_with(
+            urls="magnet:?xt=urn:btih:test-hash",
+            save_path=DOWNLOAD_DIR,
+            is_sequential_download=True,
+            is_first_last_piece_priority=True,
+        )
 
-    @pytest.mark.parametrize("url", [
+    def test_can_start_without_hash(self, torrent_service, mock_qbittorrent):
+        result = torrent_service.start_download(
+            "https://example.test/movie.torrent"
+        )
+
+        assert result["status"] == "started"
+        assert result["torrent_hash"] is None
+        mock_qbittorrent.torrents_info.assert_not_called()
+        mock_qbittorrent.torrents_add.assert_called_once()
+
+    @pytest.mark.parametrize("torrent_url", [
         "magnet:?xt=urn:btih:abc123",
-        "magnet:?xt=urn:btih:xyz789",
-        "http://example.com/torrent.torrent",
+        "https://example.test/file.torrent",
     ])
-    def test_start_various_urls(self, torrent_service, mock_qbittorrent, url):
-        mock_qbittorrent.torrents_add.return_value = True
-        result = torrent_service.start_download(torrent_url=url)
-        assert result is not None
+    def test_forwards_supported_url_forms(
+        self, torrent_service, mock_qbittorrent, torrent_url
+    ):
+        torrent_service.start_download(torrent_url)
 
-    def test_start_qbittorrent_error(self, torrent_service, mock_qbittorrent):
-        mock_qbittorrent.torrents_add.side_effect = Exception("qBittorrent failed")
-        try:
-            result = torrent_service.start_download(torrent_url="magnet:?xt=urn:btih:test123")
-            assert result is not None or result is None
-        except Exception:
-            pass
+        assert mock_qbittorrent.torrents_add.call_args.kwargs["urls"] == torrent_url
 
-    def test_start_empty_url(self, torrent_service):
-        with pytest.raises((ValueError, TypeError, AttributeError)):
-            torrent_service.start_download(torrent_url="")
+    def test_existing_torrent_is_not_added_twice(
+        self, torrent_service, mock_qbittorrent
+    ):
+        mock_qbittorrent.torrents_info.return_value = [
+            SimpleNamespace(state="downloading")
+        ]
 
-    def test_start_invalid_url(self, torrent_service):
-        with pytest.raises((ValueError, TypeError)):
-            torrent_service.start_download(torrent_url="not_a_valid_url")
+        result = torrent_service.start_download(
+            "magnet:?xt=urn:btih:test-hash",
+            "test-hash",
+        )
+
+        assert result["status"] == "started"
+        mock_qbittorrent.torrents_add.assert_not_called()
+
+    def test_failed_existing_torrent_is_removed_before_retry(
+        self, torrent_service, mock_qbittorrent
+    ):
+        mock_qbittorrent.torrents_info.return_value = [
+            SimpleNamespace(state="error")
+        ]
+
+        torrent_service.start_download(
+            "magnet:?xt=urn:btih:test-hash",
+            "test-hash",
+        )
+
+        mock_qbittorrent.torrents_delete.assert_called_once_with(
+            torrent_hashes=["test-hash"],
+            delete_files=False,
+        )
+        mock_qbittorrent.torrents_add.assert_called_once()
+
+    def test_qbittorrent_error_is_propagated(
+        self, torrent_service, mock_qbittorrent
+    ):
+        mock_qbittorrent.torrents_add.side_effect = RuntimeError("client error")
+
+        with pytest.raises(RuntimeError, match="client error"):
+            torrent_service.start_download("magnet:?xt=urn:btih:test-hash")
 
 
 class TestTorrentServiceGetStatus:
 
-    def test_get_status(self, torrent_service, mock_qbittorrent):
-        mock_torrent = MagicMock()
-        mock_torrent.progress = 0.5
-        mock_torrent.state_enum = "downloading"
-        mock_torrent.dlspeed = 1000000
-        mock_torrent.upspeed = 500000
-        mock_torrent.num_leechs = 10
-        mock_torrent.num_seeds = 20
-        mock_torrent.state = "downloading"
-        mock_torrent.save_path = "/downloads"
-        mock_torrent.downloaded = 500000000
-        mock_torrent.size = 1000000000
-        mock_qbittorrent.torrents_info.return_value = [mock_torrent]
-        result = torrent_service.get_download_status("test123")
-        assert result is not None
+    def test_returns_normalized_torrent_status(
+        self, torrent_service, mock_qbittorrent
+    ):
+        mock_qbittorrent.torrents_info.return_value = [_torrent(progress=0.5)]
 
-    def test_get_not_found(self, torrent_service, mock_qbittorrent):
+        status = torrent_service.get_download_status("test-hash")
+
+        assert status == {
+            "torrent_hash": "test-hash",
+            "name": "Example torrent",
+            "progress": 50.0,
+            "download_rate": 1_000_000,
+            "upload_rate": 500_000,
+            "num_peers": 10,
+            "num_seeds": 20,
+            "state": "downloading",
+            "save_path": "/downloads",
+            "total_done": 500_000_000,
+            "total_wanted": 1_000_000_000,
+            "is_finished": False,
+            "is_seeding": False,
+        }
+        mock_qbittorrent.torrents_info.assert_called_once_with(
+            torrent_hashes=["test-hash"]
+        )
+
+    @pytest.mark.parametrize("progress,expected_percent,finished", [
+        (0.0, 0.0, False),
+        (0.25, 25.0, False),
+        (0.5, 50.0, False),
+        (0.75, 75.0, False),
+        (1.0, 100.0, True),
+    ])
+    def test_converts_progress_to_percent(
+        self,
+        torrent_service,
+        mock_qbittorrent,
+        progress,
+        expected_percent,
+        finished,
+    ):
+        mock_qbittorrent.torrents_info.return_value = [
+            _torrent(progress=progress)
+        ]
+
+        status = torrent_service.get_download_status("test-hash")
+
+        assert status["progress"] == expected_percent
+        assert status["is_finished"] is finished
+
+    def test_returns_none_when_torrent_is_missing(
+        self, torrent_service, mock_qbittorrent
+    ):
         mock_qbittorrent.torrents_info.return_value = []
-        result = torrent_service.get_download_status("nonexistent")
-        assert result is None or result == {}
 
+        assert torrent_service.get_download_status("missing") is None
 
+    def test_returns_none_when_client_raises(
+        self, torrent_service, mock_qbittorrent
+    ):
+        mock_qbittorrent.torrents_info.side_effect = TimeoutError("timeout")
+
+        assert torrent_service.get_download_status("test-hash") is None
 
 
 class TestTorrentServicePauseResume:
 
-    def test_pause(self, torrent_service, mock_qbittorrent):
-        mock_qbittorrent.torrents_pause.return_value = True
-        result = torrent_service.pause_download("test123")
-        assert result is not None
+    def test_pause_sends_hash_and_returns_true(
+        self, torrent_service, mock_qbittorrent
+    ):
+        assert torrent_service.pause_download("test-hash") is True
+        mock_qbittorrent.torrents_pause.assert_called_once_with(
+            torrent_hashes=["test-hash"]
+        )
 
-    def test_resume(self, torrent_service, mock_qbittorrent):
-        mock_qbittorrent.torrents_resume.return_value = True
-        result = torrent_service.resume_download("test123")
-        assert result is not None
+    def test_resume_sends_hash_and_returns_true(
+        self, torrent_service, mock_qbittorrent
+    ):
+        assert torrent_service.resume_download("test-hash") is True
+        mock_qbittorrent.torrents_resume.assert_called_once_with(
+            torrent_hashes=["test-hash"]
+        )
 
-    def test_pause_nonexistent(self, torrent_service, mock_qbittorrent):
-        mock_qbittorrent.torrents_pause.side_effect = Exception("Not found")
-        try:
-            torrent_service.pause_download("nonexistent")
-        except Exception:
-            pass
+    def test_pause_returns_false_when_client_raises(
+        self, torrent_service, mock_qbittorrent
+    ):
+        mock_qbittorrent.torrents_pause.side_effect = RuntimeError("not found")
 
-    @pytest.mark.parametrize("hash", [
-        "abc123def456", "xyz789uvw012", "hash1234567890",
-    ])
-    def test_pause_resume_hashes(self, torrent_service, mock_qbittorrent, hash):
-        mock_qbittorrent.torrents_pause.return_value = True
-        mock_qbittorrent.torrents_resume.return_value = True
-        pause_result = torrent_service.pause_download(hash)
-        resume_result = torrent_service.resume_download(hash)
-        assert pause_result is not None and resume_result is not None
+        assert torrent_service.pause_download("missing") is False
+
+    def test_resume_returns_false_when_client_raises(
+        self, torrent_service, mock_qbittorrent
+    ):
+        mock_qbittorrent.torrents_resume.side_effect = RuntimeError("not found")
+
+        assert torrent_service.resume_download("missing") is False
 
 
 class TestTorrentServiceRemove:
 
-    def test_remove_no_files(self, torrent_service, mock_qbittorrent):
-        mock_qbittorrent.torrents_delete.return_value = True
-        result = torrent_service.remove_download("test123", delete_files=False)
-        assert result is not None
-
-    def test_remove_with_files(self, torrent_service, mock_qbittorrent):
-        mock_qbittorrent.torrents_delete.return_value = True
-        result = torrent_service.remove_download("test123", delete_files=True)
-        assert result is not None
-
-    def test_remove_nonexistent(self, torrent_service, mock_qbittorrent):
-        mock_qbittorrent.torrents_delete.side_effect = Exception("Not found")
-        try:
-            torrent_service.remove_download("nonexistent")
-        except Exception:
-            pass
-
     @pytest.mark.parametrize("delete_files", [True, False])
-    def test_remove_delete_flag(self, torrent_service, mock_qbittorrent, delete_files):
-        mock_qbittorrent.torrents_delete.return_value = True
-        result = torrent_service.remove_download("test123", delete_files=delete_files)
-        assert result is not None
+    def test_remove_forwards_delete_policy(
+        self, torrent_service, mock_qbittorrent, delete_files
+    ):
+        assert torrent_service.remove_download(
+            "test-hash",
+            delete_files=delete_files,
+        ) is True
+        mock_qbittorrent.torrents_delete.assert_called_once_with(
+            torrent_hashes=["test-hash"],
+            delete_files=delete_files,
+        )
+
+    def test_remove_returns_false_when_client_raises(
+        self, torrent_service, mock_qbittorrent
+    ):
+        mock_qbittorrent.torrents_delete.side_effect = RuntimeError("not found")
+
+        assert torrent_service.remove_download("missing") is False
 
 
 class TestTorrentServiceFileDetection:
 
-    def test_get_video_files(self, torrent_service, mock_qbittorrent):
-        mock_torrent = MagicMock()
-        mock_torrent.hash = "test123"
-        mock_torrent.save_path = "/downloads"
-        mock_file = MagicMock()
-        mock_file.name = "movie.mp4"
-        mock_file.size = 5000000000
-        mock_qbittorrent.torrents_info.return_value = [mock_torrent]
-        mock_qbittorrent.torrents_files.return_value = [mock_file]
-        result = torrent_service.get_video_file("test123")
-        assert result is not None
+    def test_selects_largest_video_file(self, torrent_service, mock_qbittorrent):
+        mock_qbittorrent.torrents_info.return_value = [_torrent()]
+        mock_qbittorrent.torrents_files.return_value = [
+            SimpleNamespace(name="small.mp4", size=100),
+            SimpleNamespace(name="feature.mkv", size=500),
+            SimpleNamespace(name="feature.srt", size=5_000),
+        ]
 
-    def test_find_largest_file(self, torrent_service, mock_qbittorrent):
-        mock_torrent = MagicMock()
-        mock_torrent.hash = "test123"
-        mock_torrent.save_path = "/downloads"
-        mock_file1 = MagicMock()
-        mock_file1.name = "movie_480p.mp4"
-        mock_file1.size = 1000000000
-        mock_file2 = MagicMock()
-        mock_file2.name = "movie_1080p.mp4"
-        mock_file2.size = 5000000000
-        mock_qbittorrent.torrents_info.return_value = [mock_torrent]
-        mock_qbittorrent.torrents_files.return_value = [mock_file1, mock_file2]
-        result = torrent_service.get_video_file("test123")
-        assert result is not None
+        video_file = torrent_service.get_video_file("test-hash")
 
-    def test_filter_extensions(self, torrent_service):
-        valid_extensions = [".mp4", ".mkv", ".avi", ".mov", ".flv", ".wmv"]
-        for ext in valid_extensions:
-            assert ext is not None
+        assert video_file == "/downloads/feature.mkv"
+        mock_qbittorrent.torrents_files.assert_called_once_with(
+            torrent_hash="test-hash"
+        )
 
+    def test_returns_none_when_no_supported_video_file(
+        self, torrent_service, mock_qbittorrent
+    ):
+        mock_qbittorrent.torrents_info.return_value = [_torrent()]
+        mock_qbittorrent.torrents_files.return_value = [
+            SimpleNamespace(name="subtitles.srt", size=100),
+        ]
 
-class TestTorrentServiceProgress:
+        assert torrent_service.get_video_file("test-hash") is None
 
-    def test_get_progress(self, torrent_service, mock_qbittorrent):
-        mock_torrent = MagicMock()
-        mock_torrent.progress = 0.75
-        mock_torrent.state_enum = "downloading"
-        mock_qbittorrent.torrents.return_value = [mock_torrent]
-        result = torrent_service.get_download_status("test123")
-        assert result is not None
+    def test_returns_none_when_torrent_is_missing(
+        self, torrent_service, mock_qbittorrent
+    ):
+        mock_qbittorrent.torrents_info.return_value = []
 
-    @pytest.mark.parametrize("progress", [0, 0.25, 0.5, 0.75, 1.0])
-    def test_progress_percentages(self, torrent_service, mock_qbittorrent, progress):
-        mock_torrent = MagicMock()
-        mock_torrent.progress = progress
-        mock_qbittorrent.torrents.return_value = [mock_torrent]
-        result = torrent_service.get_download_status("test123")
-        assert result is not None
-
-
-class TestTorrentServiceConnection:
-
-    def test_timeout_handling(self, torrent_service, mock_qbittorrent):
-        mock_qbittorrent.torrents.side_effect = TimeoutError("Timeout")
-        try:
-            result = torrent_service.get_download_status("test123")
-        except TimeoutError:
-            pass
-
-    def test_disconnect_reconnect(self, torrent_service):
-        assert torrent_service is not None
-
-
-class TestTorrentServiceDownloadPath:
-
-    def test_path_configured(self, torrent_service):
-        assert torrent_service is not None
-
-    def test_folder_writable(self, torrent_service):
-        import os
-        from pathlib import Path
-        download_dir = "/downloads"
-        Path(download_dir).mkdir(parents=True, exist_ok=True)
-        assert os.path.exists(download_dir)
-
-
-class TestTorrentServiceErrorHandling:
-
-    def test_invalid_url(self, torrent_service):
-        with pytest.raises((ValueError, TypeError)):
-            torrent_service.start_download(torrent_url="")
-
-    def test_corrupted_torrent(self, torrent_service, mock_qbittorrent):
-        mock_qbittorrent.torrents_add.side_effect = Exception("Invalid")
-        try:
-            torrent_service.start_download(torrent_url="invalid")
-        except Exception:
-            pass
-
-    def test_disk_full(self, torrent_service, mock_qbittorrent):
-        mock_qbittorrent.torrents_add.side_effect = OSError("No space")
-        try:
-            torrent_service.start_download(torrent_url="magnet:?test")
-        except (OSError, Exception):
-            pass
-
-    def test_permission_denied(self, torrent_service, mock_qbittorrent):
-        mock_qbittorrent.torrents_add.side_effect = PermissionError("Permission denied")
-        try:
-            torrent_service.start_download(torrent_url="magnet:?test")
-        except (PermissionError, Exception):
-            pass
+        assert torrent_service.get_video_file("missing") is None

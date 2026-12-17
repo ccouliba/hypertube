@@ -7,7 +7,7 @@ from flask import Response, jsonify, make_response, request
 from flask_smorest import Blueprint
 from app.core.errors import APIError
 from app.core.errors.messages import ERROR_MESSAGES
-from app.services.video.models import ContentType
+from app.services.video.models import ContentType, Video
 from app.services import MovieService, TVShowService
 from app.services.streaming.service import resolve_download_path
 from app.api.decorators.require_auth import require_auth
@@ -71,10 +71,10 @@ def get_all_videos(q: dict) -> dict:
 def get_video(q: dict, video_id: int) -> dict:
     """Get a video by ID with full details"""
     service: Union[MovieService, TVShowService] = _get_service(q["content_type"])
-    result: Optional[dict] = service.get_by_id(video_id)
-    if result is None:
+    video: Optional[Video] = service.get_by_id(video_id)
+    if video is None:
         raise APIError(404, ERROR_MESSAGES["VIDEO_NOT_FOUND"])
-    return result
+    return video.to_dict()
 
 
 @video_bp.route("/<int:video_id>", methods=["PATCH"])
@@ -100,7 +100,8 @@ def update_video(q: dict, body: dict, video_id: int) -> dict:
 def delete_video(q: dict, video_id: int) -> dict:
     """Delete a video"""
     service: Union[MovieService, TVShowService] = _get_service(q["content_type"])
-    service.delete(video_id)
+    if not service.delete(video_id):
+        raise APIError(404, ERROR_MESSAGES["VIDEO_NOT_FOUND"])
     return {"message": "Video deleted successfully"}
 
 
