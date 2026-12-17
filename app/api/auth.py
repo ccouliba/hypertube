@@ -73,7 +73,10 @@ def refresh() -> Response:
     except (APIError, ServiceError) as e:
         status_code = getattr(e, "code", getattr(e, "status_code", 500))
         message = getattr(e, "message", "An error occurred")
-        response: Response = make_response({"message": message}, status_code)
+        response: Response = make_response({
+            "error": message,
+            "status_code": status_code,
+        }, status_code)
         _clear_refresh_cookie(response)
         return response
     new_raw_refresh: str = result.pop("raw_refresh_token")

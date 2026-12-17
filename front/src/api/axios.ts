@@ -3,6 +3,11 @@ import axios from "axios"
 import type { AxiosRequestConfig } from "axios"
 import { getToken, setToken } from "@/api/tokenStore"
 
+export interface ApiErrorResponse {
+  error: string
+  status_code: number
+}
+
 const BASE_URL = import.meta.env.VITE_API_URL ?? ""
 
 const apiClient = axios.create({
@@ -77,7 +82,11 @@ apiClient.interceptors.response.use(
       }
     }
 
-    const message = error.response?.data?.message ?? error.message ?? "Unknown error"
+    const apiError = error.response?.data as ApiErrorResponse | undefined
+    const message = apiError?.error
+      ?? (apiError?.status_code
+        ? `Request failed (${apiError.status_code})`
+        : error.message ?? "Unknown error")
     return Promise.reject(new Error(message))
   }
 )

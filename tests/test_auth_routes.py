@@ -123,7 +123,8 @@ class TestAuthRoutesRefresh:
     def test_refresh_without_cookie_is_unauthorized(self, client):
         response = client.post("/api/auth/refresh")
         assert response.status_code == 401
-        assert response.get_json()["message"] == "Unauthorized"
+        assert response.get_json()["error"] == "Unauthorized"
+        assert response.get_json()["status_code"] == 401
 
 
 class TestAuthRoutesLogout:
