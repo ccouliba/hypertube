@@ -11,6 +11,7 @@ export interface DownloadEntry {
   status: DownloadStatus
   progress: number
   videoId?: number
+  error?: string
   video: VideoResult
 }
 
@@ -74,18 +75,32 @@ export const fetchActiveDownloads = createAsyncThunk(
 
 export const pauseDownload = createAsyncThunk(
   "downloads/pause",
-  async ({ contentType, videoId, hash }: { contentType: string; videoId: number; hash: string }) => {
-    await videoService.pauseDownload(contentType, videoId)
-    return hash
-  }
+  async (
+    { contentType, videoId, hash }: { contentType: string; videoId: number; hash: string },
+    { rejectWithValue },
+  ) => {
+    try {
+      await videoService.pauseDownload(contentType, videoId)
+      return hash
+    } catch (err) {
+      return rejectWithValue((err as Error).message)
+    }
+  },
 )
 
 export const resumeDownload = createAsyncThunk(
   "downloads/resume",
-  async ({ contentType, videoId, hash }: { contentType: string; videoId: number; hash: string }) => {
-    await videoService.resumeDownload(contentType, videoId)
-    return hash
-  }
+  async (
+    { contentType, videoId, hash }: { contentType: string; videoId: number; hash: string },
+    { rejectWithValue },
+  ) => {
+    try {
+      await videoService.resumeDownload(contentType, videoId)
+      return hash
+    } catch (err) {
+      return rejectWithValue((err as Error).message)
+    }
+  },
 )
 
 export const deleteVideo = createAsyncThunk(
@@ -156,21 +171,44 @@ const downloadSlice = createSlice({
       })
       .addCase(startDownload.rejected, (state, action) => {
         const hash = action.meta.arg.payload.torrent_hash
-        if (state.items[hash]) state.items[hash].status = "error"
+        if (state.items[hash]) {
+          state.items[hash].status = "error"
+          state.items[hash].error = action.payload as string
+        }
       })
       .addCase(pollStatus.fulfilled, (state, action) => {
         const { hash, result } = action.payload
         if (!state.items[hash]) return
         state.items[hash].status = normalize(result.status)
         state.items[hash].progress = result.progress ?? state.items[hash].progress
+        state.items[hash].error = undefined
+      })
+      .addCase(pollStatus.rejected, (state, action) => {
+        const { hash } = action.meta.arg
+        if (state.items[hash]) {
+          state.items[hash].status = "error"
+          state.items[hash].error = action.payload as string
+        }
       })
       .addCase(pauseDownload.fulfilled, (state, action) => {
         const hash = action.payload
         if (state.items[hash]) state.items[hash].status = "paused"
       })
+      .addCase(pauseDownload.rejected, (state, action) => {
+        const { hash } = action.meta.arg
+        if (state.items[hash]) {
+          state.items[hash].error = action.payload as string
+        }
+      })
       .addCase(resumeDownload.fulfilled, (state, action) => {
         const hash = action.payload
         if (state.items[hash]) state.items[hash].status = "downloading"
+      })
+      .addCase(resumeDownload.rejected, (state, action) => {
+        const { hash } = action.meta.arg
+        if (state.items[hash]) {
+          state.items[hash].error = action.payload as string
+        }
       })
       .addCase(deleteVideo.fulfilled, (state, action) => {
         delete state.items[action.payload]
