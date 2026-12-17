@@ -21,7 +21,14 @@ export const registerRefreshCallback = (fn: () => void): void => {
 /** Decodes the `exp` claim (in ms) from a JWT payload. */
 const decodeExp = (token: string): number | null => {
   try {
-    const payload = JSON.parse(atob(token.split(".")[1]))
+    const encodedPayload = token.split(".")[1]
+    if (!encodedPayload) return null
+    const normalized = encodedPayload.replace(/-/g, "+").replace(/_/g, "/")
+    const padded = normalized.padEnd(
+      normalized.length + ((4 - normalized.length % 4) % 4),
+      "=",
+    )
+    const payload = JSON.parse(atob(padded))
     return typeof payload.exp === "number" ? payload.exp * 1000 : null
   } catch {
     return null

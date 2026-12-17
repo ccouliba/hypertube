@@ -1,7 +1,7 @@
 import { useCallback } from "react"
 import { useNavigate } from "react-router-dom"
 import { useAppDispatch, useAppSelector } from "@/hooks/useAppStore"
-import { login, register, logout, clearError } from "@/store/slices/authSlice"
+import { login, register, logoutAsync, clearError } from "@/store/slices/authSlice"
 import type { LoginPayload, RegisterPayload } from "@/types/auth.types"
 
 /**
@@ -33,8 +33,8 @@ const useAuth = () => {
     }
   }
 
-  const handleLogout = () => {
-    dispatch(logout())
+  const handleLogout = async () => {
+    await dispatch(logoutAsync())
     navigate("/login")
   }
 

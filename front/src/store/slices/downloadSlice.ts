@@ -47,10 +47,17 @@ export const startDownload = createAsyncThunk(
 
 export const pollStatus = createAsyncThunk(
   "downloads/poll",
-  async ({ contentType, videoId, hash }: { contentType: string; videoId: number; hash: string }) => {
-    const result = await videoService.getStatus(contentType, videoId)
-    return { hash, result }
-  }
+  async (
+    { contentType, videoId, hash }: { contentType: string; videoId: number; hash: string },
+    { rejectWithValue },
+  ) => {
+    try {
+      const result = await videoService.getStatus(contentType, videoId)
+      return { hash, result }
+    } catch (err) {
+      return rejectWithValue((err as Error).message)
+    }
+  },
 )
 
 export const fetchActiveDownloads = createAsyncThunk(

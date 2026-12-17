@@ -6,6 +6,7 @@ import type { SearchState, ActiveTab } from "@/types/search.types"
 import { deleteVideo } from "./downloadSlice"
 
 interface FetchSearchArgs {
+  tab: ActiveTab
   query: string
   page: number
   limit: number
@@ -87,21 +88,14 @@ const searchSlice = createSlice({
         state.loading = false
         state.movies = action.payload.movies.results
         state.tv_shows = action.payload.tv_shows.results
-        state.pages = {
-          ...state.pages,
-          movies: action.payload.page,
-          tv_shows: action.payload.page,
-        }
-        state.totalPages = {
-          ...state.totalPages,
-          movies: action.payload.movies.total_pages,
-          tv_shows: action.payload.tv_shows.total_pages,
-        }
-        state.totalResults = {
-          ...state.totalResults,
-          movies: action.payload.movies.total_results,
-          tv_shows: action.payload.tv_shows.total_results,
-        }
+        const tab = action.meta.arg.tab
+        state.pages[tab] = action.payload.page
+        state.totalPages[tab] = tab === "movies"
+          ? action.payload.movies.total_pages
+          : action.payload.tv_shows.total_pages
+        state.totalResults[tab] = tab === "movies"
+          ? action.payload.movies.total_results
+          : action.payload.tv_shows.total_results
       })
       .addCase(fetchSearch.rejected, (state, action) => {
         state.loading = false

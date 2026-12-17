@@ -86,9 +86,9 @@ const useSearch = () => {
   const search = useCallback(
     (q: string) => {
       dispatch(setQuery(q))
-      dispatch(fetchSearch({ query: q, page: 1, limit: pageSize }))
+      dispatch(fetchSearch({ tab: activeTab, query: q, page: 1, limit: pageSize }))
     },
-    [dispatch, pageSize]
+    [dispatch, activeTab, pageSize]
   )
 
   const changeTab = useCallback(
@@ -100,7 +100,7 @@ const useSearch = () => {
     (p: number) => {
       dispatch(setPage({ tab: activeTab, page: p }))
       if (activeTab !== "my_list") {
-        dispatch(fetchSearch({ query, page: p, limit: pageSize }))
+        dispatch(fetchSearch({ tab: activeTab, query, page: p, limit: pageSize }))
       }
     },
     [dispatch, activeTab, query, pageSize]
