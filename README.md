@@ -39,9 +39,17 @@ cp .env.example .env
 docker compose up --build
 ```
 
-- Backend + Swagger UI : `http://localhost:5000/api/docs`
-- Frontend : `http://localhost:3000`
-- qBittorrent WebUI : `http://localhost:8080`
+- API + Swagger UI (via Nginx) : `http://localhost:3000/api/docs`
+- Frontend (Nginx, version compilée) : `http://localhost:3000`
+- qBittorrent WebUI : `http://localhost:8081`
+
+Pour le développement frontend avec Vite (nécessite `make run` pour l'API et Nginx) :
+
+```bash
+npm --prefix front run dev
+```
+
+Vite est disponible sur `http://localhost:5173` et relaie les appels `/api` vers Nginx sur le port 3000.
 
 Pour regénérer les types TypeScript depuis la spec (backend doit être démarré) :
 
