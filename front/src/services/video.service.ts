@@ -1,6 +1,7 @@
 // Video service — all HTTP calls to /api/video (list, download, status, pause/resume, delete).
 import apiClient from "@/api/axios"
 import type { VideoResult } from "@/types/search.types"
+import type { components } from "@/types/api"
 
 export interface VideoListResponse {
   videos: VideoResult[]
@@ -27,7 +28,7 @@ export interface DownloadResponse {
   video: {
     id: number
     title: string
-    download_status: string
+    download_status: components["schemas"]["Video"]["download_status"]
     download_progress: number
     content_type: string
   }
@@ -35,9 +36,11 @@ export interface DownloadResponse {
 
 export interface StatusResponse {
   video_id: number
-  status: string
+  status: NonNullable<components["schemas"]["VideoStatus"]["status"]>
   progress: number
 }
+
+type DownloadActionResponse = components["schemas"]["DownloadActionResponse"]
 
 const videoService = {
   startDownload: (contentType: string, payload: DownloadPayload): Promise<DownloadResponse> =>
@@ -54,15 +57,23 @@ const videoService = {
       })
       .then((r) => r.data),
 
-  pauseDownload: (contentType: string, videoId: number): Promise<void> =>
-    apiClient
-      .post(`/api/video/${videoId}/pause`, {}, { params: { content_type: contentType } })
-      .then(() => undefined),
+  pauseDownload: async (contentType: string, videoId: number): Promise<void> => {
+    const { data } = await apiClient.post<DownloadActionResponse>(
+      `/api/video/${videoId}/pause`,
+      {},
+      { params: { content_type: contentType } },
+    )
+    if (!data.success) throw new Error(data.message)
+  },
 
-  resumeDownload: (contentType: string, videoId: number): Promise<void> =>
-    apiClient
-      .post(`/api/video/${videoId}/resume`, {}, { params: { content_type: contentType } })
-      .then(() => undefined),
+  resumeDownload: async (contentType: string, videoId: number): Promise<void> => {
+    const { data } = await apiClient.post<DownloadActionResponse>(
+      `/api/video/${videoId}/resume`,
+      {},
+      { params: { content_type: contentType } },
+    )
+    if (!data.success) throw new Error(data.message)
+  },
 
   deleteVideo: (contentType: string, videoId: number): Promise<void> =>
     apiClient

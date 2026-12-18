@@ -1,5 +1,8 @@
 """Video domain Marshmallow schemas — validation + serialisation"""
 from marshmallow import (Schema, fields, validate, EXCLUDE)
+from app.services.video.models import DownloadStatus
+
+_DOWNLOAD_STATUS_VALUES = [status.value for status in DownloadStatus]
 
 
 class ContentTypeQuerySchema(Schema):
@@ -80,7 +83,10 @@ class VideoSchema(Schema):
     selected_torrent_hash = fields.Str(allow_none=True)
     content_type = fields.Str()
     downloaded = fields.Bool()
-    download_status = fields.Str()
+    download_status = fields.Str(
+        required=True,
+        validate=validate.OneOf(_DOWNLOAD_STATUS_VALUES),
+    )
     download_progress = fields.Float()
     file_path = fields.Str(allow_none=True)
     created_at = fields.Str(allow_none=True)
@@ -104,9 +110,21 @@ class DownloadResponseSchema(Schema):
 
 class VideoStatusSchema(Schema):
     """Response for the download-status endpoint"""
-    video_id = fields.Int()
-    status = fields.Str()
-    progress = fields.Float()
+    video_id = fields.Int(required=True)
+    status = fields.Str(
+        required=True,
+        validate=validate.OneOf(_DOWNLOAD_STATUS_VALUES),
+    )
+    progress = fields.Float(
+        required=True,
+        validate=validate.Range(min=0, max=100),
+    )
+
+
+class DownloadActionResponseSchema(Schema):
+    """Response for pause/resume download actions."""
+    message = fields.Str(required=True)
+    success = fields.Bool(required=True)
 
 
 class VideoStatsSchema(Schema):

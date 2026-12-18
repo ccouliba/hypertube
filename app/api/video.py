@@ -20,6 +20,7 @@ from app.schemas import (
     VideoListResponseSchema,
     DownloadVideoSchema,
     DownloadResponseSchema,
+    DownloadActionResponseSchema,
     MessageSchema,
 )
 from app.schemas.video_schemas import UpdateVideoSchema
@@ -186,7 +187,7 @@ def get_video_status(q: dict, video_id: int) -> dict:
 
 @video_bp.route("/<int:video_id>/pause", methods=["POST"])
 @video_bp.arguments(ContentTypeQuerySchema, location="query")
-@video_bp.response(200, VideoSchema)
+@video_bp.response(200, DownloadActionResponseSchema)
 @video_bp.doc(security=[{"BearerAuth": []}])
 @require_auth
 def pause_download(q: dict, video_id: int) -> dict:
@@ -199,7 +200,7 @@ def pause_download(q: dict, video_id: int) -> dict:
 
 @video_bp.route("/<int:video_id>/resume", methods=["POST"])
 @video_bp.arguments(ContentTypeQuerySchema, location="query")
-@video_bp.response(200, VideoSchema)
+@video_bp.response(200, DownloadActionResponseSchema)
 @video_bp.doc(security=[{"BearerAuth": []}])
 @require_auth
 def resume_download(q: dict, video_id: int) -> dict:

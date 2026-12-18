@@ -1,6 +1,7 @@
 """Search domain Marshmallow schemas"""
 from marshmallow import Schema, fields, validate, EXCLUDE
 from app.services.search import providers_settings
+from app.services.video.models import DownloadStatus
 
 _MAX_PER_PAGE: int = providers_settings["RESULTS_MAX_PER_PAGE"]
 _MAX_TOTAL: int = providers_settings["RESULTS_TOTAL_RESULTS"]
@@ -61,7 +62,10 @@ class SearchVideoSchema(Schema):
     provider = fields.Str(allow_none=True)
     selected_torrent_hash = fields.Str(allow_none=True)
     downloaded = fields.Bool()
-    download_status = fields.Str(allow_none=True)
+    download_status = fields.Str(
+        allow_none=True,
+        validate=validate.OneOf([status.value for status in DownloadStatus]),
+    )
     download_progress = fields.Float()
     file_path = fields.Str(allow_none=True)
 

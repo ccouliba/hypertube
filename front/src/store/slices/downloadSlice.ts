@@ -2,8 +2,12 @@
 import { createSlice, createAsyncThunk, type PayloadAction } from "@reduxjs/toolkit"
 import videoService, { type DownloadPayload } from "@/services/video.service"
 import type { VideoResult } from "@/types/search.types"
+import type { components } from "@/types/api"
 
-export type DownloadStatus = "queued" | "downloading" | "paused" | "completed" | "error"
+export type DownloadStatus =
+  | NonNullable<components["schemas"]["Video"]["download_status"]>
+  | "queued"
+  | "failed"
 
 export interface DownloadEntry {
   hash: string
@@ -21,15 +25,9 @@ interface DownloadsState {
 
 const initialState: DownloadsState = { items: {} }
 
-const normalize = (s?: string | null): DownloadStatus => {
-  if (!s) return "downloading"
-  const l = s.toLowerCase()
-  if (l.includes("complet")) return "completed"
-  if (l.includes("pause")) return "paused"
-  if (l.includes("error") || l.includes("fail")) return "error"
-  if (l.includes("queue") || l.includes("pending")) return "queued"
-  return "downloading"
-}
+const normalize = (
+  status?: VideoResult["download_status"] | DownloadStatus | null,
+): DownloadStatus => status ?? "not_downloaded"
 
 export const startDownload = createAsyncThunk(
   "downloads/start",
@@ -172,7 +170,7 @@ const downloadSlice = createSlice({
       .addCase(startDownload.rejected, (state, action) => {
         const hash = action.meta.arg.payload.torrent_hash
         if (state.items[hash]) {
-          state.items[hash].status = "error"
+          state.items[hash].status = "failed"
           state.items[hash].error = action.payload as string
         }
       })
@@ -186,7 +184,6 @@ const downloadSlice = createSlice({
       .addCase(pollStatus.rejected, (state, action) => {
         const { hash } = action.meta.arg
         if (state.items[hash]) {
-          state.items[hash].status = "error"
           state.items[hash].error = action.payload as string
         }
       })

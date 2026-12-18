@@ -56,7 +56,14 @@ const useSearch = () => {
             )
             const entry = liveEntry ? sessionByHash.get(liveEntry.hash!) : undefined
             return entry
-              ? { ...v, download_status: entry.status, download_progress: entry.progress, downloaded: entry.status === "completed" }
+              ? {
+                  ...v,
+                  download_status: entry.status === "queued" || entry.status === "failed"
+                    ? v.download_status
+                    : entry.status,
+                  download_progress: entry.progress,
+                  downloaded: entry.status === "completed",
+                }
               : { ...v, downloaded: v.download_status === "completed" }
           })
         })()
@@ -70,7 +77,7 @@ const useSearch = () => {
   const pageCount =
     activeTab === "my_list"
       ? Math.max(1, Math.ceil(resultCount / pageSize))
-      : totalPages[activeTab]
+      : Math.max(1, totalPages[activeTab])
 
   // Clamp current page if it exceeds totalPages (e.g. after a deletion)
   useEffect(() => {
@@ -86,14 +93,21 @@ const useSearch = () => {
   const search = useCallback(
     (q: string) => {
       dispatch(setQuery(q))
-      dispatch(fetchSearch({ tab: activeTab, query: q, page: 1, limit: pageSize }))
+      if (activeTab !== "my_list") {
+        dispatch(fetchSearch({ tab: activeTab, query: q, page: 1, limit: pageSize }))
+      }
     },
     [dispatch, activeTab, pageSize]
   )
 
   const changeTab = useCallback(
-    (tab: ActiveTab) => dispatch(setActiveTab(tab)),
-    [dispatch]
+    (tab: ActiveTab) => {
+      dispatch(setActiveTab(tab))
+      if (tab !== "my_list") {
+        dispatch(fetchSearch({ tab, query, page: pages[tab], limit: pageSize }))
+      }
+    },
+    [dispatch, query, pages, pageSize]
   )
 
   const changePage = useCallback(

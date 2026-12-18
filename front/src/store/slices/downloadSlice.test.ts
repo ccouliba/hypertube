@@ -29,7 +29,7 @@ describe("downloads slice", () => {
     expect(state.items.abc.progress).toBe(10)
   })
 
-  it("records polling failures without repeating a completed state", () => {
+  it("keeps the backend status when a status poll fails", () => {
     let state = downloadReducer(
       undefined,
       restoreDownload({
@@ -48,7 +48,7 @@ describe("downloads slice", () => {
       ),
     )
 
-    expect(state.items.abc.status).toBe("error")
+    expect(state.items.abc.status).toBe("downloading")
     expect(state.items.abc.error).toBe("Network unavailable")
   })
 })

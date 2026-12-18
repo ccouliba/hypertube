@@ -38,6 +38,7 @@ const STATUS_LABELS: Record<string, string> = {
   downloading: "Downloading",
   paused: "Paused",
   error: "Error",
+  failed: "Failed",
 }
 
 export const DownloadsTableView: React.FC<DownloadsTableViewProps> = ({
@@ -80,7 +81,7 @@ export const DownloadsTableView: React.FC<DownloadsTableViewProps> = ({
                 <StatusBadge
                   $status={entry.status}
                   title={entry.error}
-                  role={entry.status === "error" ? "alert" : undefined}
+                  role={entry.error ? "alert" : undefined}
                 >
                   {STATUS_LABELS[entry.status] ?? entry.status}
                 </StatusBadge>

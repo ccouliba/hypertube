@@ -67,7 +67,7 @@ export interface paths {
                         "application/json": components["schemas"]["RegisterResponse"];
                     };
                 };
-                422: components["responses"]["UNPROCESSABLE_ENTITY"];
+                422: components["responses"]["UNPROCESSABLE_CONTENT"];
                 default: components["responses"]["DEFAULT_ERROR"];
             };
         };
@@ -109,7 +109,7 @@ export interface paths {
                         "application/json": components["schemas"]["LoginResponse"];
                     };
                 };
-                422: components["responses"]["UNPROCESSABLE_ENTITY"];
+                422: components["responses"]["UNPROCESSABLE_CONTENT"];
                 default: components["responses"]["DEFAULT_ERROR"];
             };
         };
@@ -283,7 +283,7 @@ export interface paths {
                         "application/json": components["schemas"]["UpdateUserResponse"];
                     };
                 };
-                422: components["responses"]["UNPROCESSABLE_ENTITY"];
+                422: components["responses"]["UNPROCESSABLE_CONTENT"];
                 default: components["responses"]["DEFAULT_ERROR"];
             };
         };
@@ -363,7 +363,7 @@ export interface paths {
                         "application/json": components["schemas"]["SearchResponse"];
                     };
                 };
-                422: components["responses"]["UNPROCESSABLE_ENTITY"];
+                422: components["responses"]["UNPROCESSABLE_CONTENT"];
                 default: components["responses"]["DEFAULT_ERROR"];
             };
         };
@@ -431,7 +431,7 @@ export interface paths {
                         "application/json": components["schemas"]["VideoListResponse"];
                     };
                 };
-                422: components["responses"]["UNPROCESSABLE_ENTITY"];
+                422: components["responses"]["UNPROCESSABLE_CONTENT"];
                 default: components["responses"]["DEFAULT_ERROR"];
             };
         };
@@ -475,7 +475,7 @@ export interface paths {
                         "application/json": components["schemas"]["Video"];
                     };
                 };
-                422: components["responses"]["UNPROCESSABLE_ENTITY"];
+                422: components["responses"]["UNPROCESSABLE_CONTENT"];
                 default: components["responses"]["DEFAULT_ERROR"];
             };
         };
@@ -504,7 +504,7 @@ export interface paths {
                         "application/json": components["schemas"]["Message"];
                     };
                 };
-                422: components["responses"]["UNPROCESSABLE_ENTITY"];
+                422: components["responses"]["UNPROCESSABLE_CONTENT"];
                 default: components["responses"]["DEFAULT_ERROR"];
             };
         };
@@ -537,7 +537,7 @@ export interface paths {
                         "application/json": components["schemas"]["Video"];
                     };
                 };
-                422: components["responses"]["UNPROCESSABLE_ENTITY"];
+                422: components["responses"]["UNPROCESSABLE_CONTENT"];
                 default: components["responses"]["DEFAULT_ERROR"];
             };
         };
@@ -571,7 +571,7 @@ export interface paths {
                         "application/json": components["schemas"]["VideoListResponse"];
                     };
                 };
-                422: components["responses"]["UNPROCESSABLE_ENTITY"];
+                422: components["responses"]["UNPROCESSABLE_CONTENT"];
                 default: components["responses"]["DEFAULT_ERROR"];
             };
         };
@@ -609,7 +609,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                422: components["responses"]["UNPROCESSABLE_ENTITY"];
+                422: components["responses"]["UNPROCESSABLE_CONTENT"];
                 default: components["responses"]["DEFAULT_ERROR"];
             };
         };
@@ -652,7 +652,7 @@ export interface paths {
                         "application/json": components["schemas"]["VideoListResponse"];
                     };
                 };
-                422: components["responses"]["UNPROCESSABLE_ENTITY"];
+                422: components["responses"]["UNPROCESSABLE_CONTENT"];
                 default: components["responses"]["DEFAULT_ERROR"];
             };
         };
@@ -698,7 +698,7 @@ export interface paths {
                         "application/json": components["schemas"]["DownloadResponse"];
                     };
                 };
-                422: components["responses"]["UNPROCESSABLE_ENTITY"];
+                422: components["responses"]["UNPROCESSABLE_CONTENT"];
                 default: components["responses"]["DEFAULT_ERROR"];
             };
         };
@@ -740,7 +740,7 @@ export interface paths {
                         "application/json": components["schemas"]["VideoStatus"];
                     };
                 };
-                422: components["responses"]["UNPROCESSABLE_ENTITY"];
+                422: components["responses"]["UNPROCESSABLE_CONTENT"];
                 default: components["responses"]["DEFAULT_ERROR"];
             };
         };
@@ -783,10 +783,10 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Video"];
+                        "application/json": components["schemas"]["DownloadActionResponse"];
                     };
                 };
-                422: components["responses"]["UNPROCESSABLE_ENTITY"];
+                422: components["responses"]["UNPROCESSABLE_CONTENT"];
                 default: components["responses"]["DEFAULT_ERROR"];
             };
         };
@@ -827,10 +827,10 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["Video"];
+                        "application/json": components["schemas"]["DownloadActionResponse"];
                     };
                 };
-                422: components["responses"]["UNPROCESSABLE_ENTITY"];
+                422: components["responses"]["UNPROCESSABLE_CONTENT"];
                 default: components["responses"]["DEFAULT_ERROR"];
             };
         };
@@ -877,7 +877,7 @@ export interface paths {
                     };
                     content?: never;
                 };
-                422: components["responses"]["UNPROCESSABLE_ENTITY"];
+                422: components["responses"]["UNPROCESSABLE_CONTENT"];
                 default: components["responses"]["DEFAULT_ERROR"];
             };
         };
@@ -992,7 +992,8 @@ export interface components {
             provider?: string | null;
             selected_torrent_hash?: string | null;
             downloaded?: boolean;
-            download_status?: string | null;
+            /** @enum {string|null} */
+            download_status?: "not_downloaded" | "downloading" | "completed" | "paused" | "error" | null;
             download_progress?: number;
             file_path?: string | null;
         };
@@ -1026,7 +1027,8 @@ export interface components {
             selected_torrent_hash?: string | null;
             content_type?: string;
             downloaded?: boolean;
-            download_status?: string;
+            /** @enum {string} */
+            download_status: "not_downloaded" | "downloading" | "completed" | "paused" | "error";
             download_progress?: number;
             file_path?: string | null;
             created_at?: string | null;
@@ -1075,9 +1077,14 @@ export interface components {
             video?: components["schemas"]["Video"];
         };
         VideoStatus: {
-            video_id?: number;
-            status?: string;
-            progress?: number;
+            video_id: number;
+            /** @enum {string} */
+            status: "not_downloaded" | "downloading" | "completed" | "paused" | "error";
+            progress: number;
+        };
+        DownloadActionResponse: {
+            message: string;
+            success: boolean;
         };
     };
     responses: {
@@ -1090,8 +1097,8 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description Unprocessable Entity */
-        UNPROCESSABLE_ENTITY: {
+        /** @description Unprocessable Content */
+        UNPROCESSABLE_CONTENT: {
             headers: {
                 [name: string]: unknown;
             };

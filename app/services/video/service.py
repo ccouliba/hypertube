@@ -217,7 +217,11 @@ class VideoService(ABC):
         torrent_status: dict = self.torrent_manager.get_download_status(video.selected_torrent_hash)
         return {
             "video_id": video_id,
-            "status": video.download_status.value if video.download_status else "unknown",
+            "status": (
+                video.download_status.value
+                if video.download_status
+                else DownloadStatus.NOT_DOWNLOADED.value
+            ),
             "progress": video.download_progress or 0.0,
             "torrent_status": torrent_status
         }

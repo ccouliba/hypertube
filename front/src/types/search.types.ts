@@ -21,4 +21,5 @@ export interface SearchState {
   totalResults: { movies: number; tv_shows: number; my_list: number }
   loading: boolean
   error: string | null
+  currentRequestId: string | null
 }

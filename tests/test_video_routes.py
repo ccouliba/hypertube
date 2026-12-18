@@ -219,6 +219,32 @@ class TestVideoRoutesDownloadValidation:
         assert response.get_json()["status_code"] == 422
 
 
+class TestVideoDownloadActions:
+
+    def test_pause_failure_is_reported_in_action_response(
+        self, client, auth_headers, monkeypatch
+    ):
+        monkeypatch.setattr(
+            "app.api.video.movie_service.pause_download",
+            lambda video_id: {
+                "message": "Failed to pause",
+                "success": False,
+            },
+        )
+
+        response = client.post(
+            "/api/video/42/pause",
+            query_string={"content_type": "movie"},
+            headers=auth_headers,
+        )
+
+        assert response.status_code == 200
+        assert response.get_json() == {
+            "message": "Failed to pause",
+            "success": False,
+        }
+
+
 class TestVideoRoutesDelete:
 
     def test_delete_success(
