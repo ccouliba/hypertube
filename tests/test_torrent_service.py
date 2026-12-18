@@ -1,3 +1,4 @@
+import logging
 from types import SimpleNamespace
 
 import pytest
@@ -37,6 +38,26 @@ class TestTorrentServiceInit:
         mock_qbittorrent.auth_log_in.assert_called_once_with()
         mock_qbittorrent.app_version.assert_called_once_with()
         assert torrent_service.qb is mock_qbittorrent
+
+    def test_sends_configured_host_header(self, mocker):
+        client = mocker.patch("app.services.torrent.service.Client")
+
+        TorrentService()
+
+        assert client.call_args.kwargs["EXTRA_HEADERS"] == {
+            "Host": "localhost:8080",
+        }
+
+    def test_logs_initial_connection_failure_with_traceback(
+        self, mocker, caplog
+    ):
+        client = mocker.patch("app.services.torrent.service.Client")
+        client.return_value.auth_log_in.side_effect = RuntimeError()
+        with caplog.at_level(logging.WARNING):
+            TorrentService()
+        assert "TorrentService: initial connection failed" in caplog.text
+        assert "RuntimeError" in caplog.text
+        assert "Traceback" in caplog.text
 
 
 class TestTorrentServiceStartDownload:

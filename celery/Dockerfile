@@ -17,8 +17,6 @@ COPY celery/requirements.txt /tmp/celery_requirements.txt
 RUN pip install --no-cache-dir -r /tmp/celery_requirements.txt
 COPY app/requirements.txt /tmp/app_requirements.txt
 RUN pip install --no-cache-dir -r /tmp/app_requirements.txt
-RUN pip install --upgrade pip && \
-    pip install --no-cache-dir celery[redis]
 COPY app /app
 RUN addgroup --system hypertube && adduser --system --ingroup hypertube appuser \
     && mkdir -p /downloads \

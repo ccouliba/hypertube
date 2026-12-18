@@ -168,6 +168,7 @@ CELERY_CONFIG: dict = {
 QBT_CONFIG: dict = {
     "qbittorrent": {
         "host": os.getenv("QBITTORRENT_HOST", "http://qbittorrent:8080"),
+        "webui_host_header": os.getenv("QBITTORRENT_WEBUI_HOST_HEADER", "localhost:8080"),
         "user": os.getenv("QBITTORRENT_USER", "admin"),
         "pass": os.getenv("QBITTORRENT_PASS"),
         "timeout": int(os.getenv("QB_TIMEOUT", "30")),

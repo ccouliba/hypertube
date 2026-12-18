@@ -41,7 +41,7 @@ docker compose up --build
 
 - API + Swagger UI (via Nginx) : `http://localhost:3000/api/docs`
 - Frontend (Nginx, version compilée) : `http://localhost:3000`
-- qBittorrent WebUI : `http://localhost:8081`
+- qBittorrent WebUI : `http://localhost:8080`
 
 Pour le développement frontend avec Vite (nécessite `make run` pour l'API et Nginx) :
 

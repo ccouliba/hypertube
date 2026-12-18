@@ -13,6 +13,7 @@ import time
 LOGGER: logging.Logger = logging.getLogger(__name__)
 
 HOST: str = QBT_CONFIG["qbittorrent"]["host"]
+WEBUI_HOST_HEADER: str = QBT_CONFIG["qbittorrent"]["webui_host_header"]
 USERNAME: str = QBT_CONFIG["qbittorrent"]["user"]
 PASSWORD: str = QBT_CONFIG["qbittorrent"]["pass"]
 DOWNLOAD_DIR: str = QBT_CONFIG["downloads"]["directory"]
@@ -36,14 +37,15 @@ class TorrentService:
             host=HOST,
             username=USERNAME,
             password=PASSWORD,
+            EXTRA_HEADERS={"Host": WEBUI_HOST_HEADER},
             REQUESTS_ARGS={"timeout": 10},
         )
         try:
             self.qb.auth_log_in()
             self.qb.app_version() # Test connection
             LOGGER.info("TorrentService: initialized and connected to qBittorrent")
-        except Exception as e:
-            LOGGER.warning(f"TorrentService: initial connection failed: {e}")
+        except Exception:
+            LOGGER.exception("TorrentService: initial connection failed")
 
 
     def start_download(

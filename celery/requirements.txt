@@ -1,5 +1,6 @@
-celery[redis]
+celery[redis]==5.4.0
+kombu==5.4.2
 psycopg2-binary
 requests
 flower
-redis
+redis==5.2.1

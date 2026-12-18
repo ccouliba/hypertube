@@ -1,5 +1,6 @@
 blinker==1.9.0
 celery==5.4.0
+kombu==5.4.2
 flask-smorest==0.44.0
 marshmallow==3.23.2
 flask-migrate==4.1.0
