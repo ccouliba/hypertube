@@ -264,6 +264,7 @@ class SearchService:
         return {
             "movies": self._paginate_results(movies, page, limit),
             "tv_shows": self._paginate_results(tv_shows, page, limit),
+            "page": page,
             "limit": limit,
             "query": query
         }

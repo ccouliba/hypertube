@@ -21,7 +21,7 @@ interface DownloadsState {
 
 const initialState: DownloadsState = { items: {} }
 
-const normalize = (s?: string): DownloadStatus => {
+const normalize = (s?: string | null): DownloadStatus => {
   if (!s) return "downloading"
   const l = s.toLowerCase()
   if (l.includes("complet")) return "completed"
@@ -130,7 +130,7 @@ const downloadSlice = createSlice({
         contentType,
         status: normalize(video.download_status),
         progress: video.download_progress ?? 0,
-        videoId: video.id,
+        videoId: video.id ?? undefined,
         video,
       }
     },
@@ -150,10 +150,10 @@ const downloadSlice = createSlice({
           if (!hash || state.items[hash]) continue
           state.items[hash] = {
             hash,
-            contentType: video.content_type.toLowerCase(),
+            contentType: video.content_type?.toLowerCase() ?? "movie",
             status: normalize(video.download_status),
             progress: video.download_progress ?? 0,
-            videoId: video.id,
+            videoId: video.id ?? undefined,
             video,
           }
         }

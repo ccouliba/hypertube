@@ -21,7 +21,10 @@ from app.schemas.video_schemas import (
     OptionalContentTypeQuerySchema,
     DownloadResponseSchema,
 )
-from app.schemas.search_schemas import SearchQuerySchema
+from app.schemas.search_schemas import (
+    SearchQuerySchema,
+    SearchResponseSchema,
+)
 
 __all__ = [
     # Auth
@@ -46,4 +49,5 @@ __all__ = [
     "DownloadResponseSchema",
     # Search
     "SearchQuerySchema",
+    "SearchResponseSchema",
 ]

@@ -1,6 +1,7 @@
 // Auth types — all data shapes exchanged with the auth API and Redux state.
+import type { components } from "./api"
 
-export interface User {
+export type User = components["schemas"]["UserPublic"] & {
   id: number
   username: string
   email: string
@@ -34,13 +35,13 @@ export interface UpdateUserPayload {
 }
 
 // API responses
-export interface LoginResponse {
+export type LoginResponse = components["schemas"]["LoginResponse"] & {
   message: string
   access_token: string
   user: User
 }
 
-export interface AccessTokenResponse {
+export type AccessTokenResponse = components["schemas"]["AccessTokenResponse"] & {
   access_token: string
   user?: User
 }

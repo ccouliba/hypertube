@@ -6,7 +6,7 @@ from app.core.errors.messages import ERROR_MESSAGES
 from app.api.decorators.require_auth import require_auth
 from app.services import SearchService
 from app.services.search import providers_settings
-from app.schemas import SearchQuerySchema
+from app.schemas import SearchQuerySchema, SearchResponseSchema
 
 search_bp: Blueprint = Blueprint(
     "search",
@@ -21,6 +21,7 @@ search_service: SearchService = SearchService()
 
 @search_bp.route("/", methods=["GET"])
 @search_bp.arguments(SearchQuerySchema, location="query")
+@search_bp.response(200, SearchResponseSchema)
 @search_bp.doc(security=[{"BearerAuth": []}])
 @require_auth
 def search_videos(q: dict) -> tuple:
