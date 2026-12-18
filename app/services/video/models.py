@@ -32,7 +32,6 @@ class DownloadStatus(enum.Enum):
 _DOWNLOAD_STATUS_TRANSITIONS: dict[DownloadStatus, frozenset[DownloadStatus]] = {
     DownloadStatus.NOT_DOWNLOADED: frozenset({
         DownloadStatus.DOWNLOADING,
-        DownloadStatus.PAUSED,
         DownloadStatus.COMPLETED,
     }),
     DownloadStatus.DOWNLOADING: frozenset({

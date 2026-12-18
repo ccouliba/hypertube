@@ -1,5 +1,7 @@
 import pytest
 
+from app.services.video.models import DownloadStatus
+
 pytestmark = [pytest.mark.video, pytest.mark.api, pytest.mark.integration]
 
 
@@ -277,8 +279,13 @@ class TestDownloadResources:
         assert response.get_json()["task_id"] == "task-42"
 
     def test_patch_and_get_download_resource(
-        self, client, auth_headers, created_movie, monkeypatch
+        self, client, auth_headers, created_movie, movie_service, monkeypatch
     ):
+        movie_service.update_download_progress(
+            created_movie["id"],
+            25.0,
+            DownloadStatus.DOWNLOADING,
+        )
         monkeypatch.setattr(
             "app.api.video.movie_service.torrent_manager.pause_download",
             lambda torrent_hash: True,
@@ -307,6 +314,25 @@ class TestDownloadResources:
         response = client.get("/api/video/downloads", headers=auth_headers)
         assert response.status_code == 200
         assert response.get_json()["downloads"][0]["id"] == created_movie["id"]
+
+    def test_patch_cannot_pause_a_not_downloaded_video(
+        self, client, auth_headers, created_movie, monkeypatch
+    ):
+        monkeypatch.setattr(
+            "app.api.video.movie_service.torrent_manager.pause_download",
+            lambda torrent_hash: pytest.fail(
+                "qBittorrent should not be called for a non-active download"
+            ),
+        )
+        response = client.patch(
+            f"/api/video/downloads/{created_movie['id']}",
+            query_string={"content_type": "movie"},
+            json={"status": "paused"},
+            headers=auth_headers,
+        )
+
+        assert response.status_code == 409
+        assert response.get_json()["status_code"] == 409
 
     def test_patch_rejects_non_state_fields(
         self, client, auth_headers
