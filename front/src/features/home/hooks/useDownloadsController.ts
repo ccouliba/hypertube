@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { useAppDispatch, useAppSelector } from "@/hooks/useAppStore"
 import {
-  deleteVideo,
+  cancelDownload,
   pauseDownload,
   resumeDownload,
   type DownloadEntry,
@@ -36,7 +36,7 @@ export const useDownloadsController = () => {
 
   const stop = (entry: DownloadEntry) => {
     if (entry.videoId) {
-      dispatch(deleteVideo({
+      dispatch(cancelDownload({
         contentType: entry.contentType,
         videoId: entry.videoId,
         hash: entry.hash,

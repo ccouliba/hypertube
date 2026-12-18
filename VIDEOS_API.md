@@ -2,7 +2,7 @@
 
 ## Architecture
 
-L'API Videos est une **API unifiée** qui gère à la fois les films (movies) et les séries TV (tv_shows) à travers un seul point d'entrée `/api/videos`.
+L'API Videos est une **API unifiée** qui gère à la fois les films (movies) et les séries TV (tv_shows) à travers un seul point d'entrée `/api/video`.
 
 ### Avantages de cette approche:
 
@@ -13,9 +13,9 @@ L'API Videos est une **API unifiée** qui gère à la fois les films (movies) et
 
 ## Structure des Routes
 
-Base URL: `/api/videos`
+Base URL: `/api/video`
 
-### 1. GET /api/videos/:id
+### 1. GET /api/video/:id
 Récupère une vidéo par son ID
 
 **Query Parameters:**
@@ -24,10 +24,10 @@ Récupère une vidéo par son ID
 **Exemple:**
 ```bash
 curl -H "Authorization: Bearer <token>" \
-  "http://localhost:5000/api/videos/1?content_type=movie"
+  "http://localhost:5000/api/video/1?content_type=movie"
 ```
 
-### 2. GET /api/videos/
+### 2. GET /api/video/
 Récupère toutes les vidéos
 
 **Query Parameters:**
@@ -37,15 +37,15 @@ Récupère toutes les vidéos
 ```bash
 # Toutes les vidéos (movies + tv_shows)
 curl -H "Authorization: Bearer <token>" \
-  "http://localhost:5000/api/videos/"
+  "http://localhost:5000/api/video/"
 
 # Seulement les films
 curl -H "Authorization: Bearer <token>" \
-  "http://localhost:5000/api/videos/?content_type=movie"
+  "http://localhost:5000/api/video/?content_type=movie"
 
 # Seulement les séries TV
 curl -H "Authorization: Bearer <token>" \
-  "http://localhost:5000/api/videos/?content_type=tv_show"
+  "http://localhost:5000/api/video/?content_type=tv_show"
 ```
 
 **Response (all):**
@@ -67,7 +67,7 @@ curl -H "Authorization: Bearer <token>" \
 }
 ```
 
-### 3. PATCH /api/videos/:id
+### 3. PATCH /api/video/:id
 Met à jour une vidéo
 
 **Query Parameters:**
@@ -87,10 +87,10 @@ curl -X PATCH \
   -H "Authorization: Bearer <token>" \
   -H "Content-Type: application/json" \
   -d '{"viewed": true}' \
-  "http://localhost:5000/api/videos/1?content_type=movie"
+  "http://localhost:5000/api/video/1?content_type=movie"
 ```
 
-### 4. DELETE /api/videos/:id
+### 4. DELETE /api/video/:id
 Supprime une vidéo
 
 **Query Parameters:**
@@ -100,10 +100,10 @@ Supprime une vidéo
 ```bash
 curl -X DELETE \
   -H "Authorization: Bearer <token>" \
-  "http://localhost:5000/api/videos/1?content_type=movie"
+  "http://localhost:5000/api/video/1?content_type=movie"
 ```
 
-### 5. GET /api/videos/downloaded
+### 5. GET /api/video/downloaded
 Récupère toutes les vidéos téléchargées
 
 **Query Parameters:**
@@ -112,8 +112,28 @@ Récupère toutes les vidéos téléchargées
 **Exemple:**
 ```bash
 curl -H "Authorization: Bearer <token>" \
-  "http://localhost:5000/api/videos/downloaded?content_type=all"
+  "http://localhost:5000/api/video/downloaded?content_type=all"
 ```
+
+## Ressources de téléchargement
+
+Les nouveaux clients utilisent les téléchargements comme des ressources. Les anciennes routes `/download`, `/active-downloads`, `/:id/status`, `/:id/pause` et `/:id/resume` restent disponibles pour compatibilité.
+
+| Méthode | Route | Effet |
+|---|---|---|
+| `GET` | `/api/video/downloads?content_type=all` | Liste les téléchargements actifs |
+| `POST` | `/api/video/downloads?content_type=movie` | Crée un téléchargement et renvoie `201 Created` avec `Location` |
+| `GET` | `/api/video/downloads/:id?content_type=movie` | Lit la ressource et son statut |
+| `PATCH` | `/api/video/downloads/:id?content_type=movie` | Met à jour son état |
+| `DELETE` | `/api/video/downloads/:id?content_type=movie` | Annule le torrent et supprime la ressource; les fichiers téléchargés sont conservés |
+
+`PATCH` accepte uniquement les états `paused` et `downloading` :
+
+```json
+{ "status": "paused" }
+```
+
+La réponse de création contient l’identifiant, le type, l’état, la progression, la vidéo associée et l’identifiant de tâche Celery. `Location` pointe vers la ressource créée.
 
 ## Services Backend
 
@@ -174,7 +194,7 @@ const response = await fetch('/api/movies/1');
 ### Maintenant (videos endpoint):
 ```javascript
 // Frontend
-const response = await fetch('/api/videos/1?content_type=movie');
+const response = await fetch('/api/video/1?content_type=movie');
 ```
 
 ### Exemple de mise à jour du frontend:
@@ -182,12 +202,12 @@ const response = await fetch('/api/videos/1?content_type=movie');
 ```typescript
 // api/videoService.ts
 export const getVideo = async (id: number, contentType: 'movie' | 'tv_show') => {
-  const response = await fetch(`/api/videos/${id}?content_type=${contentType}`);
+  const response = await fetch(`/api/video/${id}?content_type=${contentType}`);
   return response.json();
 };
 
 export const getAllVideos = async (contentType: 'movie' | 'tv_show' | 'all' = 'all') => {
-  const response = await fetch(`/api/videos/?content_type=${contentType}`);
+  const response = await fetch(`/api/video/?content_type=${contentType}`);
   return response.json();
 };
 
@@ -197,7 +217,7 @@ export const updateVideo = async (
   data: any
 ) => {
   const response = await fetch(
-    `/api/videos/${id}?content_type=${contentType}`,
+    `/api/video/${id}?content_type=${contentType}`,
     {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -212,7 +232,7 @@ export const updateVideo = async (
 
 ### ✅ Avantages:
 
-1. **Point d'entrée unique**: `/api/videos` pour tous les contenus
+1. **Point d'entrée unique**: `/api/video` pour tous les contenus
 2. **Code mutualisé**: Toute la logique commune dans VideoService
 3. **Extensibilité**: Facile d'ajouter un nouveau type (documentaries, shorts, etc.)
 4. **Type safety**: Polymorphisme SQLAlchemy avec `content_type` discriminator
@@ -229,7 +249,7 @@ export const updateVideo = async (
 
 | Aspect | API Séparées | API Unifiée |
 |--------|-------------|-------------|
-| Endpoints | `/api/movies`, `/api/tvshows` | `/api/videos` |
+| Endpoints | `/api/movies`, `/api/tvshows` | `/api/video` |
 | Code dupliqué | Beaucoup | Minimal |
 | Maintenance | 2x effort | 1x effort |
 | Frontend calls | 2 services | 1 service |

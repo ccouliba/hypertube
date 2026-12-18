@@ -21,6 +21,9 @@ from app.schemas.video_schemas import (
     OptionalContentTypeQuerySchema,
     DownloadResponseSchema,
     DownloadActionResponseSchema,
+    DownloadStateUpdateSchema,
+    DownloadResourceSchema,
+    DownloadCollectionSchema,
 )
 from app.schemas.search_schemas import (
     SearchQuerySchema,
@@ -49,6 +52,9 @@ __all__ = [
     "OptionalContentTypeQuerySchema",
     "DownloadResponseSchema",
     "DownloadActionResponseSchema",
+    "DownloadStateUpdateSchema",
+    "DownloadResourceSchema",
+    "DownloadCollectionSchema",
     # Search
     "SearchQuerySchema",
     "SearchResponseSchema",

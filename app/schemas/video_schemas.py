@@ -1,8 +1,13 @@
 """Video domain Marshmallow schemas — validation + serialisation"""
 from marshmallow import (Schema, fields, validate, EXCLUDE)
-from app.services.video.models import DownloadStatus
+from app.schemas.search_schemas import SearchVideoSchema
+from app.services.video.models import ContentType, DownloadStatus
 
 _DOWNLOAD_STATUS_VALUES = [status.value for status in DownloadStatus]
+_DOWNLOADABLE_STATUS_VALUES = [
+    DownloadStatus.PAUSED.value,
+    DownloadStatus.DOWNLOADING.value,
+]
 
 
 class ContentTypeQuerySchema(Schema):
@@ -125,6 +130,38 @@ class DownloadActionResponseSchema(Schema):
     """Response for pause/resume download actions."""
     message = fields.Str(required=True)
     success = fields.Bool(required=True)
+
+
+class DownloadStateUpdateSchema(Schema):
+    """Desired state for a download resource."""
+    status = fields.Str(
+        required=True,
+        validate=validate.OneOf(_DOWNLOADABLE_STATUS_VALUES),
+    )
+
+
+class DownloadResourceSchema(Schema):
+    """A download resource and its associated video."""
+    id = fields.Int(required=True)
+    content_type = fields.Str(
+        required=True,
+        validate=validate.OneOf([content_type.value for content_type in ContentType]),
+    )
+    status = fields.Str(
+        required=True,
+        validate=validate.OneOf(_DOWNLOAD_STATUS_VALUES),
+    )
+    progress = fields.Float(
+        required=True,
+        validate=validate.Range(min=0, max=100),
+    )
+    video = fields.Nested(SearchVideoSchema, required=True)
+    task_id = fields.Str(allow_none=True)
+
+
+class DownloadCollectionSchema(Schema):
+    downloads = fields.List(fields.Nested(DownloadResourceSchema), required=True)
+    total = fields.Int(required=True)
 
 
 class VideoStatsSchema(Schema):

@@ -116,6 +116,21 @@ export const deleteVideo = createAsyncThunk(
   }
 )
 
+export const cancelDownload = createAsyncThunk(
+  "downloads/cancel",
+  async (
+    { contentType, videoId, hash }: { contentType: string; videoId: number; hash: string },
+    { rejectWithValue },
+  ) => {
+    try {
+      await videoService.cancelDownload(contentType, videoId)
+      return hash
+    } catch (err) {
+      return rejectWithValue((err as Error).message)
+    }
+  },
+)
+
 const downloadSlice = createSlice({
   name: "downloads",
   initialState,
@@ -157,14 +172,19 @@ const downloadSlice = createSlice({
         }
       })
       .addCase(startDownload.fulfilled, (state, action) => {
-        const { hash, contentType, video, result } = action.payload
+        const { hash, contentType, result } = action.payload
         state.items[hash] = {
           hash,
           contentType,
-          status: normalize(result.video?.download_status),
-          progress: result.video?.download_progress ?? 0,
-          videoId: result.video_id,
-          video: { ...video, id: result.video_id },
+          status: normalize(result.status),
+          progress: result.progress,
+          videoId: result.id,
+          video: {
+            ...result.video,
+            id: result.id,
+            download_status: result.status,
+            download_progress: result.progress,
+          },
         }
       })
       .addCase(startDownload.rejected, (state, action) => {
@@ -209,6 +229,19 @@ const downloadSlice = createSlice({
       })
       .addCase(deleteVideo.fulfilled, (state, action) => {
         delete state.items[action.payload]
+      })
+      .addCase(cancelDownload.pending, (state, action) => {
+        const { hash } = action.meta.arg
+        if (state.items[hash]) state.items[hash].error = undefined
+      })
+      .addCase(cancelDownload.fulfilled, (state, action) => {
+        delete state.items[action.payload]
+      })
+      .addCase(cancelDownload.rejected, (state, action) => {
+        const { hash } = action.meta.arg
+        if (state.items[hash]) {
+          state.items[hash].error = action.payload as string
+        }
       })
   },
 })

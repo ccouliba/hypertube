@@ -3,7 +3,7 @@ import { createSlice, createAsyncThunk, type PayloadAction } from "@reduxjs/tool
 import searchService from "@/services/search.service"
 import videoService from "@/services/video.service"
 import type { SearchState, ActiveTab } from "@/types/search.types"
-import { deleteVideo } from "./downloadSlice"
+import { cancelDownload, deleteVideo } from "./downloadSlice"
 
 interface FetchSearchArgs {
   tab: Exclude<ActiveTab, "my_list">
@@ -106,6 +106,17 @@ const searchSlice = createSlice({
         state.currentRequestId = null
       })
       .addCase(deleteVideo.fulfilled, (state, action) => {
+        const { videoId, contentType } = action.meta.arg
+        const list = contentType === "movie" ? state.movies : state.tv_shows
+        const video = list.find(v => v.id === videoId)
+        if (video) {
+          video.downloaded = false
+          video.download_status = undefined
+          video.download_progress = 0
+        }
+        state.localVideos = state.localVideos.filter(v => v.id !== videoId)
+      })
+      .addCase(cancelDownload.fulfilled, (state, action) => {
         const { videoId, contentType } = action.meta.arg
         const list = contentType === "movie" ? state.movies : state.tv_shows
         const video = list.find(v => v.id === videoId)

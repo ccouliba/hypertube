@@ -245,6 +245,135 @@ class TestVideoDownloadActions:
         }
 
 
+class TestDownloadResources:
+
+    def test_create_returns_download_resource_location(
+        self, client, auth_headers, monkeypatch
+    ):
+        monkeypatch.setattr(
+            "app.api.video.movie_service.start_download",
+            lambda body: {
+                "video_id": 42,
+                "task_id": "task-42",
+                "video": {
+                    "id": 42,
+                    "title": body["title"],
+                    "content_type": "movie",
+                    "download_status": "downloading",
+                    "download_progress": 0.0,
+                    "torrents": [{"hash": "hash-42", "url": "magnet:?xt=test"}],
+                },
+            },
+        )
+
+        response = client.post(
+            "/api/video/downloads",
+            query_string={"content_type": "movie"},
+            json={
+                "title": "Resource movie",
+                "torrent_hash": "hash-42",
+                "torrent_url": "magnet:?xt=test",
+            },
+            headers=auth_headers,
+        )
+
+        assert response.status_code == 201
+        assert response.headers["Location"] == (
+            "/api/video/downloads/42?content_type=movie"
+        )
+        assert response.get_json()["id"] == 42
+        assert response.get_json()["status"] == "downloading"
+        assert response.get_json()["task_id"] == "task-42"
+
+    def test_patch_and_get_download_resource(
+        self, client, auth_headers, created_movie, monkeypatch
+    ):
+        monkeypatch.setattr(
+            "app.api.video.movie_service.torrent_manager.pause_download",
+            lambda torrent_hash: True,
+        )
+        url = f"/api/video/downloads/{created_movie['id']}"
+
+        response = client.patch(
+            url,
+            query_string={"content_type": "movie"},
+            json={"status": "paused"},
+            headers=auth_headers,
+        )
+
+        assert response.status_code == 200
+        assert response.get_json()["status"] == "paused"
+
+        response = client.get(
+            url,
+            query_string={"content_type": "movie"},
+            headers=auth_headers,
+        )
+        assert response.status_code == 200
+        assert response.get_json()["video"]["id"] == created_movie["id"]
+        assert response.get_json()["status"] == "paused"
+
+        response = client.get("/api/video/downloads", headers=auth_headers)
+        assert response.status_code == 200
+        assert response.get_json()["downloads"][0]["id"] == created_movie["id"]
+
+    def test_patch_rejects_non_state_fields(
+        self, client, auth_headers
+    ):
+        response = client.patch(
+            "/api/video/downloads/42",
+            query_string={"content_type": "movie"},
+            json={"status": "completed"},
+            headers=auth_headers,
+        )
+
+        assert response.status_code == 422
+
+    def test_patch_reports_torrent_service_failure(
+        self, client, auth_headers, monkeypatch
+    ):
+        monkeypatch.setattr(
+            "app.api.video.movie_service.pause_download",
+            lambda video_id: {"message": "Failed to pause", "success": False},
+        )
+
+        response = client.patch(
+            "/api/video/downloads/42",
+            query_string={"content_type": "movie"},
+            json={"status": "paused"},
+            headers=auth_headers,
+        )
+
+        assert response.status_code == 503
+
+    def test_cancel_removes_torrent_and_resource(
+        self, client, auth_headers, created_movie, monkeypatch
+    ):
+        calls = []
+
+        def remove_download(torrent_hash, delete_files):
+            calls.append((torrent_hash, delete_files))
+            return True
+
+        monkeypatch.setattr(
+            "app.api.video.movie_service.torrent_manager.remove_download",
+            remove_download,
+        )
+
+        response = client.delete(
+            f"/api/video/downloads/{created_movie['id']}",
+            query_string={"content_type": "movie"},
+            headers=auth_headers,
+        )
+
+        assert response.status_code == 204
+        assert calls == [(created_movie["selected_torrent_hash"], False)]
+        assert client.get(
+            f"/api/video/{created_movie['id']}?content_type=movie",
+            headers=auth_headers,
+        ).status_code == 404
+
+
 class TestVideoRoutesDelete:
 
     def test_delete_success(

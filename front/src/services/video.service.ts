@@ -21,59 +21,51 @@ export interface DownloadPayload {
   provider?: string
 }
 
-export interface DownloadResponse {
-  message: string
-  video_id: number
-  task_id: string
-  video: {
-    id: number
-    title: string
-    download_status: components["schemas"]["Video"]["download_status"]
-    download_progress: number
-    content_type: string
-  }
-}
+export type DownloadResponse = components["schemas"]["DownloadResource"]
+export type StatusResponse = components["schemas"]["DownloadResource"]
+type DownloadCollectionResponse = components["schemas"]["DownloadCollection"]
+type DownloadStateUpdate = components["schemas"]["DownloadStateUpdate"]
 
-export interface StatusResponse {
-  video_id: number
-  status: NonNullable<components["schemas"]["VideoStatus"]["status"]>
-  progress: number
-}
-
-type DownloadActionResponse = components["schemas"]["DownloadActionResponse"]
+const updateDownloadStatus = (
+  contentType: string,
+  videoId: number,
+  status: DownloadStateUpdate["status"],
+): Promise<void> =>
+  apiClient
+    .patch<DownloadResponse>(
+      `/api/video/downloads/${videoId}`,
+      { status },
+      { params: { content_type: contentType } },
+    )
+    .then(() => undefined)
 
 const videoService = {
   startDownload: (contentType: string, payload: DownloadPayload): Promise<DownloadResponse> =>
     apiClient
-      .post<DownloadResponse>("/api/video/download", payload, {
+      .post<DownloadResponse>("/api/video/downloads", payload, {
         params: { content_type: contentType },
       })
       .then((r) => r.data),
 
   getStatus: (contentType: string, videoId: number): Promise<StatusResponse> =>
     apiClient
-      .get<StatusResponse>(`/api/video/${videoId}/status`, {
+      .get<StatusResponse>(`/api/video/downloads/${videoId}`, {
         params: { content_type: contentType },
       })
       .then((r) => r.data),
 
-  pauseDownload: async (contentType: string, videoId: number): Promise<void> => {
-    const { data } = await apiClient.post<DownloadActionResponse>(
-      `/api/video/${videoId}/pause`,
-      {},
-      { params: { content_type: contentType } },
-    )
-    if (!data.success) throw new Error(data.message)
-  },
+  pauseDownload: (contentType: string, videoId: number): Promise<void> =>
+    updateDownloadStatus(contentType, videoId, "paused"),
 
-  resumeDownload: async (contentType: string, videoId: number): Promise<void> => {
-    const { data } = await apiClient.post<DownloadActionResponse>(
-      `/api/video/${videoId}/resume`,
-      {},
-      { params: { content_type: contentType } },
-    )
-    if (!data.success) throw new Error(data.message)
-  },
+  resumeDownload: (contentType: string, videoId: number): Promise<void> =>
+    updateDownloadStatus(contentType, videoId, "downloading"),
+
+  cancelDownload: (contentType: string, videoId: number): Promise<void> =>
+    apiClient
+      .delete(`/api/video/downloads/${videoId}`, {
+        params: { content_type: contentType },
+      })
+      .then(() => undefined),
 
   deleteVideo: (contentType: string, videoId: number): Promise<void> =>
     apiClient
@@ -85,10 +77,20 @@ const videoService = {
       .get<VideoListResponse>("/api/video/", { params: { content_type: "all" } })
       .then((r) => r.data),
 
-  getActiveDownloads: (): Promise<VideoListResponse> =>
-    apiClient
-      .get<VideoListResponse>("/api/video/active-downloads")
-      .then((r) => r.data),
+  getActiveDownloads: async (): Promise<VideoListResponse> => {
+    const { data } = await apiClient.get<DownloadCollectionResponse>(
+      "/api/video/downloads",
+    )
+    return {
+      videos: data.downloads.map(({ id, status, progress, video }) => ({
+        ...video,
+        id,
+        download_status: status,
+        download_progress: progress,
+      })),
+      total: data.total,
+    }
+  },
 }
 
 export default videoService

@@ -151,6 +151,21 @@ class VideoService(ABC):
         LOGGER.info(f"{self.__class__.__name__}: Deleting video: video_id={video_id} title='{video.title}'")
         self._call_dao(lambda: self.dao.delete(video))
         return True
+
+    def stop_download(self, video_id: int) -> bool:
+        """Stop the torrent and remove its video record without deleting files."""
+        video: Optional[Video] = self._call_dao(
+            lambda: self.dao.get_by_id(video_id)
+        )
+        if not video or not video.selected_torrent_hash:
+            return False
+        if not self.torrent_manager.remove_download(
+            video.selected_torrent_hash,
+            delete_files=False,
+        ):
+            raise ServiceError(503, ERROR_MESSAGES["SERVICE_UNAVAILABLE"])
+        self._call_dao(lambda: self.dao.delete(video))
+        return True
     
     def get_downloaded(self) -> list[Video]:
         """Get all downloaded videos"""
@@ -244,7 +259,7 @@ class VideoService(ABC):
         video: Optional[Video] = self._call_dao(
             lambda: self.dao.get_by_id(video_id)
         )
-        if not video:
+        if not video or not video.selected_torrent_hash:
             return None
         success: bool = self.torrent_manager.resume_download(video.selected_torrent_hash)
         if success:

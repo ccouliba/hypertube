@@ -6,6 +6,7 @@ import {
   pauseDownload as pauseDownloadThunk,
   resumeDownload as resumeDownloadThunk,
   deleteVideo as deleteVideoThunk,
+  cancelDownload as cancelDownloadThunk,
   restoreDownload,
 } from "@/store/slices/downloadSlice"
 import type { DownloadPayload } from "@/services/video.service"
@@ -76,7 +77,14 @@ export const useDownload = (video: VideoResult) => {
     dispatch(deleteVideoThunk({ contentType: contentTypeForDelete, videoId, hash: h }))
   }, [dispatch, videoId, contentTypeForDelete, hash, video.torrents, entry?.hash])
 
-  const stopDownload = deleteVideo
+  const stopDownload = useCallback(() => {
+    if (!entry?.videoId) return
+    dispatch(cancelDownloadThunk({
+      contentType: entry.contentType,
+      videoId: entry.videoId,
+      hash: entry.hash,
+    }))
+  }, [dispatch, entry])
 
   return {
     entry,

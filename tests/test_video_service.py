@@ -2,6 +2,7 @@ import pytest
 from unittest.mock import Mock
 
 from app.services.video.models import ContentType, DownloadStatus
+from app.core.errors.handlers import ServiceError
 
 pytestmark = [pytest.mark.video, pytest.mark.integration]
 
@@ -150,6 +151,37 @@ class TestVideoServiceDelete:
 
     def test_delete_tv_show(self, tvshow_service, created_tvshow):
         assert tvshow_service.delete(created_tvshow["id"]) is True
+
+
+class TestVideoServiceStopDownload:
+
+    def test_stop_removes_torrent_without_deleting_files(
+        self, movie_service, created_movie
+    ):
+        torrent_manager = Mock()
+        torrent_manager.remove_download.return_value = True
+        movie_service.torrent_manager = torrent_manager
+
+        assert movie_service.stop_download(created_movie["id"]) is True
+
+        torrent_manager.remove_download.assert_called_once_with(
+            created_movie["selected_torrent_hash"],
+            delete_files=False,
+        )
+        assert movie_service.get_by_id(created_movie["id"]) is None
+
+    def test_failed_torrent_removal_preserves_video_record(
+        self, movie_service, created_movie
+    ):
+        torrent_manager = Mock()
+        torrent_manager.remove_download.return_value = False
+        movie_service.torrent_manager = torrent_manager
+
+        with pytest.raises(ServiceError) as error:
+            movie_service.stop_download(created_movie["id"])
+
+        assert error.value.status_code == 503
+        assert movie_service.get_by_id(created_movie["id"]) is not None
 
 
 class TestVideoServiceQueries:

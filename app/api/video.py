@@ -3,11 +3,11 @@ import os
 import logging
 from pathlib import Path
 from typing import Optional, Union
-from flask import Response, jsonify, make_response, request
+from flask import Response, jsonify, make_response, request, url_for
 from flask_smorest import Blueprint
 from app.core.errors import APIError
 from app.core.errors.messages import ERROR_MESSAGES
-from app.services.video.models import ContentType, Video
+from app.services.video.models import ContentType, DownloadStatus, Video
 from app.services import MovieService, TVShowService
 from app.services.streaming.service import resolve_download_path
 from app.api.decorators.require_auth import require_auth
@@ -21,6 +21,9 @@ from app.schemas import (
     DownloadVideoSchema,
     DownloadResponseSchema,
     DownloadActionResponseSchema,
+    DownloadStateUpdateSchema,
+    DownloadResourceSchema,
+    DownloadCollectionSchema,
     MessageSchema,
 )
 from app.schemas.video_schemas import UpdateVideoSchema
@@ -145,7 +148,7 @@ def get_video_stats(q: dict):
 @video_bp.route("/active-downloads", methods=["GET"])
 @video_bp.arguments(OptionalContentTypeQuerySchema, location="query")
 @video_bp.response(200, VideoListResponseSchema)
-@video_bp.doc(security=[{"BearerAuth": []}])
+@video_bp.doc(security=[{"BearerAuth": []}], deprecated=True)
 @require_auth
 def active_downloads(q: dict) -> dict:
     """Return videos whose downloads are currently active (downloading or paused).
@@ -158,11 +161,98 @@ def active_downloads(q: dict) -> dict:
     return {"videos": videos, "total": len(videos)}
 
 
+@video_bp.route("/downloads", methods=["GET"])
+@video_bp.arguments(OptionalContentTypeQuerySchema, location="query")
+@video_bp.response(200, DownloadCollectionSchema)
+@video_bp.doc(security=[{"BearerAuth": []}])
+@require_auth
+def list_download_resources(q: dict) -> dict:
+    """List active download resources."""
+    services = (
+        [movie_service, tvshow_service]
+        if q["content_type"] == "all"
+        else [_get_service(q["content_type"])]
+    )
+    videos = [
+        video
+        for service in services
+        for video in service.get_active_downloads()
+    ]
+    downloads = [_serialize_download(video) for video in videos]
+    return {"downloads": downloads, "total": len(downloads)}
+
+
+@video_bp.route("/downloads", methods=["POST"])
+@video_bp.arguments(ContentTypeQuerySchema, location="query")
+@video_bp.arguments(DownloadVideoSchema)
+@video_bp.response(201, DownloadResourceSchema)
+@video_bp.doc(security=[{"BearerAuth": []}])
+@require_auth
+def create_download_resource(q: dict, body: dict):
+    """Create a download resource and return its canonical URI."""
+    result = _get_service(q["content_type"]).start_download(body)
+    resource = _serialize_download(result["video"], result["task_id"])
+    location = url_for(
+        "videos.get_download_resource",
+        video_id=resource["id"],
+        content_type=q["content_type"],
+    )
+    return resource, 201, {"Location": location}
+
+
+@video_bp.route("/downloads/<int:video_id>", methods=["GET"])
+@video_bp.arguments(ContentTypeQuerySchema, location="query")
+@video_bp.response(200, DownloadResourceSchema)
+@video_bp.doc(security=[{"BearerAuth": []}])
+@require_auth
+def get_download_resource(q: dict, video_id: int) -> dict:
+    """Retrieve a download resource."""
+    video = _get_service(q["content_type"]).get_by_id(video_id)
+    if not video or not video.selected_torrent_hash:
+        raise APIError(404, ERROR_MESSAGES["VIDEO_NOT_FOUND"])
+    return _serialize_download(video)
+
+
+@video_bp.route("/downloads/<int:video_id>", methods=["PATCH"])
+@video_bp.arguments(ContentTypeQuerySchema, location="query")
+@video_bp.arguments(DownloadStateUpdateSchema)
+@video_bp.response(200, DownloadResourceSchema)
+@video_bp.doc(security=[{"BearerAuth": []}])
+@require_auth
+def update_download_resource(q: dict, body: dict, video_id: int) -> dict:
+    """Pause or resume a download by updating its desired state."""
+    service = _get_service(q["content_type"])
+    if body["status"] == DownloadStatus.PAUSED.value:
+        result = service.pause_download(video_id)
+    else:
+        result = service.resume_download(video_id)
+    if result is None:
+        raise APIError(404, ERROR_MESSAGES["VIDEO_NOT_FOUND"])
+    if not result["success"]:
+        raise APIError(503, result["message"])
+    video = service.get_by_id(video_id)
+    if not video or not video.selected_torrent_hash:
+        raise APIError(404, ERROR_MESSAGES["VIDEO_NOT_FOUND"])
+    return _serialize_download(video)
+
+
+@video_bp.route("/downloads/<int:video_id>", methods=["DELETE"])
+@video_bp.arguments(ContentTypeQuerySchema, location="query")
+@video_bp.response(204)
+@video_bp.doc(security=[{"BearerAuth": []}])
+@require_auth
+def cancel_download_resource(q: dict, video_id: int):
+    """Cancel a download and remove its torrent without deleting downloaded files."""
+    if not _get_service(q["content_type"]).stop_download(video_id):
+        raise APIError(404, ERROR_MESSAGES["VIDEO_NOT_FOUND"])
+    return None
+
+
 @video_bp.route("/download", methods=["POST"])
 @video_bp.arguments(ContentTypeQuerySchema, location="query")
 @video_bp.arguments(DownloadVideoSchema)
 @video_bp.response(201, DownloadResponseSchema)
-@video_bp.doc(security=[{"BearerAuth": []}])
+@video_bp.doc(security=[{"BearerAuth": []}], deprecated=True)
 @require_auth
 def download_video(q: dict, body: dict) -> dict:
     """Start downloading a video via Celery"""
@@ -175,7 +265,7 @@ def download_video(q: dict, body: dict) -> dict:
 @video_bp.route("/<int:video_id>/status", methods=["GET"])
 @video_bp.arguments(ContentTypeQuerySchema, location="query")
 @video_bp.response(200, VideoStatusSchema)
-@video_bp.doc(security=[{"BearerAuth": []}])
+@video_bp.doc(security=[{"BearerAuth": []}], deprecated=True)
 @require_auth
 def get_video_status(q: dict, video_id: int) -> dict:
     """Get download status of a video"""
@@ -188,7 +278,7 @@ def get_video_status(q: dict, video_id: int) -> dict:
 @video_bp.route("/<int:video_id>/pause", methods=["POST"])
 @video_bp.arguments(ContentTypeQuerySchema, location="query")
 @video_bp.response(200, DownloadActionResponseSchema)
-@video_bp.doc(security=[{"BearerAuth": []}])
+@video_bp.doc(security=[{"BearerAuth": []}], deprecated=True)
 @require_auth
 def pause_download(q: dict, video_id: int) -> dict:
     """Pause video download"""
@@ -201,7 +291,7 @@ def pause_download(q: dict, video_id: int) -> dict:
 @video_bp.route("/<int:video_id>/resume", methods=["POST"])
 @video_bp.arguments(ContentTypeQuerySchema, location="query")
 @video_bp.response(200, DownloadActionResponseSchema)
-@video_bp.doc(security=[{"BearerAuth": []}])
+@video_bp.doc(security=[{"BearerAuth": []}], deprecated=True)
 @require_auth
 def resume_download(q: dict, video_id: int) -> dict:
     """Resume video download"""
@@ -253,3 +343,23 @@ def _get_service(content_type: str) -> MovieService | TVShowService:
             return tvshow_service
         case _:
             raise APIError(400, f"Invalid content_type: {content_type}")
+
+
+def _serialize_download(
+    video: Video | dict,
+    task_id: Optional[str] = None,
+) -> dict:
+    """Build the public representation of a download and its video."""
+    data = video.to_dict() if isinstance(video, Video) else dict(video)
+    data["torrents"] = data.get("torrents") or []
+    status = data.get("download_status") or DownloadStatus.NOT_DOWNLOADED.value
+    data["download_status"] = status
+    data["download_progress"] = data.get("download_progress") or 0.0
+    return {
+        "id": data["id"],
+        "content_type": data["content_type"],
+        "status": status,
+        "progress": data["download_progress"],
+        "video": data,
+        "task_id": task_id,
+    }

@@ -631,6 +631,7 @@ export interface paths {
         /**
          * Return videos whose downloads are currently active (downloading or paused).
          *     This powers the Downloads panel restoration after a full page refresh.
+         * @deprecated
          */
         get: {
             parameters: {
@@ -664,6 +665,172 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/video/downloads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List active download resources. */
+        get: {
+            parameters: {
+                query?: {
+                    content_type?: "movie" | "tv_show" | "all";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DownloadCollection"];
+                    };
+                };
+                422: components["responses"]["UNPROCESSABLE_CONTENT"];
+                default: components["responses"]["DEFAULT_ERROR"];
+            };
+        };
+        put?: never;
+        /** Create a download resource and return its canonical URI. */
+        post: {
+            parameters: {
+                query: {
+                    content_type: "movie" | "tv_show";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["DownloadVideo"];
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DownloadResource"];
+                    };
+                };
+                422: components["responses"]["UNPROCESSABLE_CONTENT"];
+                default: components["responses"]["DEFAULT_ERROR"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/video/downloads/{video_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: number;
+            };
+            cookie?: never;
+        };
+        /** Retrieve a download resource. */
+        get: {
+            parameters: {
+                query: {
+                    content_type: "movie" | "tv_show";
+                };
+                header?: never;
+                path: {
+                    video_id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DownloadResource"];
+                    };
+                };
+                422: components["responses"]["UNPROCESSABLE_CONTENT"];
+                default: components["responses"]["DEFAULT_ERROR"];
+            };
+        };
+        put?: never;
+        post?: never;
+        /** Cancel a download and remove its torrent without deleting downloaded files. */
+        delete: {
+            parameters: {
+                query: {
+                    content_type: "movie" | "tv_show";
+                };
+                header?: never;
+                path: {
+                    video_id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                422: components["responses"]["UNPROCESSABLE_CONTENT"];
+                default: components["responses"]["DEFAULT_ERROR"];
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Pause or resume a download by updating its desired state. */
+        patch: {
+            parameters: {
+                query: {
+                    content_type: "movie" | "tv_show";
+                };
+                header?: never;
+                path: {
+                    video_id: number;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["DownloadStateUpdate"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DownloadResource"];
+                    };
+                };
+                422: components["responses"]["UNPROCESSABLE_CONTENT"];
+                default: components["responses"]["DEFAULT_ERROR"];
+            };
+        };
+        trace?: never;
+    };
     "/api/video/download": {
         parameters: {
             query?: never;
@@ -673,7 +840,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Start downloading a video via Celery */
+        /**
+         * Start downloading a video via Celery
+         * @deprecated
+         */
         post: {
             parameters: {
                 query: {
@@ -717,7 +887,10 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Get download status of a video */
+        /**
+         * Get download status of a video
+         * @deprecated
+         */
         get: {
             parameters: {
                 query: {
@@ -763,7 +936,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Pause video download */
+        /**
+         * Pause video download
+         * @deprecated
+         */
         post: {
             parameters: {
                 query: {
@@ -807,7 +983,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Resume video download */
+        /**
+         * Resume video download
+         * @deprecated
+         */
         post: {
             parameters: {
                 query: {
@@ -1051,6 +1230,20 @@ export interface components {
             genres?: string[];
             synopsis?: string;
         };
+        DownloadResource: {
+            id: number;
+            /** @enum {string} */
+            content_type: "movie" | "tv_show";
+            /** @enum {string} */
+            status: "not_downloaded" | "downloading" | "completed" | "paused" | "error";
+            progress: number;
+            video: components["schemas"]["SearchVideo"];
+            task_id?: string | null;
+        };
+        DownloadCollection: {
+            downloads: components["schemas"]["DownloadResource"][];
+            total: number;
+        };
         DownloadVideo: {
             title: string;
             torrent_hash: string;
@@ -1069,6 +1262,10 @@ export interface components {
             cover_image: string | null;
             /** @default manual */
             provider: string;
+        };
+        DownloadStateUpdate: {
+            /** @enum {string} */
+            status: "paused" | "downloading";
         };
         DownloadResponse: {
             message?: string;
