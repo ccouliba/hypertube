@@ -3,7 +3,7 @@ from datetime import datetime
 from unittest.mock import Mock
 import pytest
 from sqlalchemy.exc import SQLAlchemyError
-from app.core.errors.handlers import DatabaseError
+from app.core.errors.handlers import DatabaseError, ServiceError
 from app.db.session import db
 from app.services.video.models import ContentType, DownloadStatus
 
@@ -46,6 +46,28 @@ class TestVideoDAOQueries:
         by_title = movie_service.dao.get_by_titles(["", "Matrix", "stellar"])
         assert [video.id for video in by_hash] == [second.id]
         assert {video.id for video in by_title} == {first.id, second.id}
+
+    @pytest.mark.parametrize(
+        ("service_method", "dao_method", "argument"),
+        [
+            ("get_by_torrent_hashes", "get_by_torrent_hashes", ["hash"]),
+            ("get_by_title", "get_by_title", "title"),
+            ("get_by_titles", "get_by_titles", ["title"]),
+        ],
+    )
+    def test_video_service_lookup_converts_database_errors(
+        self, movie_service, monkeypatch, service_method, dao_method, argument
+    ):
+        monkeypatch.setattr(
+            movie_service.dao,
+            dao_method,
+            Mock(side_effect=DatabaseError("database failure")),
+        )
+
+        with pytest.raises(ServiceError) as exc:
+            getattr(movie_service, service_method)(argument)
+
+        assert exc.value.status_code == 500
 
     def test_batch_queries_return_empty_for_empty_inputs(self, movie_service):
         assert movie_service.dao.get_by_torrent_hashes([]) == []

@@ -47,6 +47,20 @@ class VideoService(ABC):
         return self._call_dao(
             lambda: self.dao.get_by_torrent_hash(torrent_hash)
         )
+
+    def get_by_torrent_hashes(self, torrent_hashes: list[str]) -> list[Video]:
+        """Get videos matching any of the provided torrent hashes."""
+        return self._call_dao(
+            lambda: self.dao.get_by_torrent_hashes(torrent_hashes)
+        )
+
+    def get_by_title(self, title: str) -> list[Video]:
+        """Get videos matching a title."""
+        return self._call_dao(lambda: self.dao.get_by_title(title))
+
+    def get_by_titles(self, titles: list[str]) -> list[Video]:
+        """Get videos matching any of the provided titles."""
+        return self._call_dao(lambda: self.dao.get_by_titles(titles))
         
     def get_all(self) -> list[dict]:
         """Get all videos as dictionaries"""

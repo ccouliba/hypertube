@@ -53,7 +53,7 @@ class SearchService:
                 if torrent_hash := torrent.get("hash"):
                     if video := service.get_by_torrent_hash(torrent_hash):
                         return video
-        videos: list[Video] = service.dao.get_by_title(external_result["title"])
+        videos: list[Video] = service.get_by_title(external_result["title"])
         return videos[0] if videos else None
         
     def get_popular(
@@ -169,9 +169,9 @@ class SearchService:
             ]
             videos_by_hash = {
                 video.selected_torrent_hash: video
-                for video in service.dao.get_by_torrent_hashes(hashes)
+                for video in service.get_by_torrent_hashes(hashes)
             }
-            title_videos = service.dao.get_by_titles(
+            title_videos = service.get_by_titles(
                 [result.get("title", "") for result in typed_results]
             )
             for result in typed_results:
