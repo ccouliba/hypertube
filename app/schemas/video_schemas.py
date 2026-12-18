@@ -106,32 +106,6 @@ class VideoListResponseSchema(Schema):
     content_type = fields.Str(load_default=None, allow_none=True)
 
 
-class DownloadResponseSchema(Schema):
-    message = fields.Str()
-    video_id = fields.Int()
-    task_id = fields.Str()
-    video = fields.Nested(VideoSchema)
-
-
-class VideoStatusSchema(Schema):
-    """Response for the download-status endpoint"""
-    video_id = fields.Int(required=True)
-    status = fields.Str(
-        required=True,
-        validate=validate.OneOf(_DOWNLOAD_STATUS_VALUES),
-    )
-    progress = fields.Float(
-        required=True,
-        validate=validate.Range(min=0, max=100),
-    )
-
-
-class DownloadActionResponseSchema(Schema):
-    """Response for pause/resume download actions."""
-    message = fields.Str(required=True)
-    success = fields.Bool(required=True)
-
-
 class DownloadStateUpdateSchema(Schema):
     """Desired state for a download resource."""
     status = fields.Str(

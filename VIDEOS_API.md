@@ -117,7 +117,7 @@ curl -H "Authorization: Bearer <token>" \
 
 ## Ressources de téléchargement
 
-Les nouveaux clients utilisent les téléchargements comme des ressources. Les anciennes routes `/download`, `/active-downloads`, `/:id/status`, `/:id/pause` et `/:id/resume` restent disponibles pour compatibilité.
+Les téléchargements sont exposés comme des ressources; les anciennes routes d'action ont été supprimées.
 
 | Méthode | Route | Effet |
 |---|---|---|

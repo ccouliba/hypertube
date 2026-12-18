@@ -206,7 +206,7 @@ class TestVideoRoutesDownloadValidation:
         self, client, auth_headers, torrent_url
     ):
         response = client.post(
-            "/api/video/download",
+            "/api/video/downloads",
             query_string={"content_type": "movie"},
             json={
                 "title": "Test movie",
@@ -219,33 +219,24 @@ class TestVideoRoutesDownloadValidation:
         assert response.get_json()["status_code"] == 422
 
 
-class TestVideoDownloadActions:
-
-    def test_pause_failure_is_reported_in_action_response(
-        self, client, auth_headers, monkeypatch
-    ):
-        monkeypatch.setattr(
-            "app.api.video.movie_service.pause_download",
-            lambda video_id: {
-                "message": "Failed to pause",
-                "success": False,
-            },
-        )
-
-        response = client.post(
-            "/api/video/42/pause",
-            query_string={"content_type": "movie"},
-            headers=auth_headers,
-        )
-
-        assert response.status_code == 200
-        assert response.get_json() == {
-            "message": "Failed to pause",
-            "success": False,
-        }
-
-
 class TestDownloadResources:
+
+    @pytest.mark.parametrize(
+        ("method", "path"),
+        [
+            ("GET", "/api/video/active-downloads"),
+            ("POST", "/api/video/download"),
+            ("GET", "/api/video/42/status"),
+            ("POST", "/api/video/42/pause"),
+            ("POST", "/api/video/42/resume"),
+        ],
+    )
+    def test_legacy_download_routes_are_removed(
+        self, client, auth_headers, method, path
+    ):
+        response = client.open(path, method=method, headers=auth_headers)
+
+        assert response.status_code == 404
 
     def test_create_returns_download_resource_location(
         self, client, auth_headers, monkeypatch

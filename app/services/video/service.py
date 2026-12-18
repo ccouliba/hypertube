@@ -222,25 +222,6 @@ class VideoService(ABC):
             "video": video.to_dict()
         }
     
-    def get_download_status(self, video_id: int) -> Optional[dict]:
-        """Get download status"""
-        video: Optional[Video] = self._call_dao(
-            lambda: self.dao.get_by_id(video_id)
-        )
-        if not video or not video.selected_torrent_hash:
-            return None
-        torrent_status: dict = self.torrent_manager.get_download_status(video.selected_torrent_hash)
-        return {
-            "video_id": video_id,
-            "status": (
-                video.download_status.value
-                if video.download_status
-                else DownloadStatus.NOT_DOWNLOADED.value
-            ),
-            "progress": video.download_progress or 0.0,
-            "torrent_status": torrent_status
-        }
-    
     def pause_download(self, video_id: int) -> Optional[dict]:
         """Pause download"""
         video: Optional[Video] = self._call_dao(

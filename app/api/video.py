@@ -16,11 +16,8 @@ from app.schemas import (
     ContentTypeQuerySchema,
     OptionalContentTypeQuerySchema,
     VideoSchema,
-    VideoStatusSchema,
     VideoListResponseSchema,
     DownloadVideoSchema,
-    DownloadResponseSchema,
-    DownloadActionResponseSchema,
     DownloadStateUpdateSchema,
     DownloadResourceSchema,
     DownloadCollectionSchema,
@@ -145,22 +142,6 @@ def get_video_stats(q: dict):
     return jsonify(_get_service(content_type).get_statistics()), 200
 
 
-@video_bp.route("/active-downloads", methods=["GET"])
-@video_bp.arguments(OptionalContentTypeQuerySchema, location="query")
-@video_bp.response(200, VideoListResponseSchema)
-@video_bp.doc(security=[{"BearerAuth": []}], deprecated=True)
-@require_auth
-def active_downloads(q: dict) -> dict:
-    """Return videos whose downloads are currently active (downloading or paused).
-    This powers the Downloads panel restoration after a full page refresh.
-    """
-    content_type: str = q.get("content_type") if isinstance(q, dict) else None
-    movies: list = movie_service.get_active_downloads()
-    tvshows: list = tvshow_service.get_active_downloads()
-    videos: list[dict] = [v.to_dict() for v in (movies + tvshows)]
-    return {"videos": videos, "total": len(videos)}
-
-
 @video_bp.route("/downloads", methods=["GET"])
 @video_bp.arguments(OptionalContentTypeQuerySchema, location="query")
 @video_bp.response(200, DownloadCollectionSchema)
@@ -246,59 +227,6 @@ def cancel_download_resource(q: dict, video_id: int):
     if not _get_service(q["content_type"]).stop_download(video_id):
         raise APIError(404, ERROR_MESSAGES["VIDEO_NOT_FOUND"])
     return None
-
-
-@video_bp.route("/download", methods=["POST"])
-@video_bp.arguments(ContentTypeQuerySchema, location="query")
-@video_bp.arguments(DownloadVideoSchema)
-@video_bp.response(201, DownloadResponseSchema)
-@video_bp.doc(security=[{"BearerAuth": []}], deprecated=True)
-@require_auth
-def download_video(q: dict, body: dict) -> dict:
-    """Start downloading a video via Celery"""
-    result: Optional[dict] = _get_service(q["content_type"]).start_download(body)
-    if result is None:
-        raise APIError(500, "Download failed")
-    return result
-
-
-@video_bp.route("/<int:video_id>/status", methods=["GET"])
-@video_bp.arguments(ContentTypeQuerySchema, location="query")
-@video_bp.response(200, VideoStatusSchema)
-@video_bp.doc(security=[{"BearerAuth": []}], deprecated=True)
-@require_auth
-def get_video_status(q: dict, video_id: int) -> dict:
-    """Get download status of a video"""
-    status: Optional[dict] = _get_service(q["content_type"]).get_download_status(video_id)
-    if status is None:
-        raise APIError(404, ERROR_MESSAGES["VIDEO_NOT_FOUND"])
-    return status
-
-
-@video_bp.route("/<int:video_id>/pause", methods=["POST"])
-@video_bp.arguments(ContentTypeQuerySchema, location="query")
-@video_bp.response(200, DownloadActionResponseSchema)
-@video_bp.doc(security=[{"BearerAuth": []}], deprecated=True)
-@require_auth
-def pause_download(q: dict, video_id: int) -> dict:
-    """Pause video download"""
-    result: Optional[dict] = _get_service(q["content_type"]).pause_download(video_id)
-    if result is None:
-        raise APIError(404, ERROR_MESSAGES["VIDEO_NOT_FOUND"])
-    return result
-
-
-@video_bp.route("/<int:video_id>/resume", methods=["POST"])
-@video_bp.arguments(ContentTypeQuerySchema, location="query")
-@video_bp.response(200, DownloadActionResponseSchema)
-@video_bp.doc(security=[{"BearerAuth": []}], deprecated=True)
-@require_auth
-def resume_download(q: dict, video_id: int) -> dict:
-    """Resume video download"""
-    result: Optional[dict] = _get_service(q["content_type"]).resume_download(video_id)
-    if result is None:
-        raise APIError(404, ERROR_MESSAGES["VIDEO_NOT_FOUND"])
-    return result
 
 
 @video_bp.route("/<int:video_id>/stream", methods=["GET"])

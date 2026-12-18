@@ -14,13 +14,10 @@ from app.schemas.auth_schemas import (
 )
 from app.schemas.video_schemas import (
     VideoSchema,
-    VideoStatusSchema,
     VideoListResponseSchema,
     DownloadVideoSchema,
     ContentTypeQuerySchema,
     OptionalContentTypeQuerySchema,
-    DownloadResponseSchema,
-    DownloadActionResponseSchema,
     DownloadStateUpdateSchema,
     DownloadResourceSchema,
     DownloadCollectionSchema,
@@ -45,13 +42,10 @@ __all__ = [
     "MessageSchema",
     # Video
     "VideoSchema",
-    "VideoStatusSchema",
     "VideoListResponseSchema",
     "DownloadVideoSchema",
     "ContentTypeQuerySchema",
     "OptionalContentTypeQuerySchema",
-    "DownloadResponseSchema",
-    "DownloadActionResponseSchema",
     "DownloadStateUpdateSchema",
     "DownloadResourceSchema",
     "DownloadCollectionSchema",
