@@ -29,6 +29,31 @@ class DownloadStatus(enum.Enum):
     ERROR: str = "error"
 
 
+_DOWNLOAD_STATUS_TRANSITIONS: dict[DownloadStatus, frozenset[DownloadStatus]] = {
+    DownloadStatus.NOT_DOWNLOADED: frozenset({
+        DownloadStatus.DOWNLOADING,
+        DownloadStatus.PAUSED,
+        DownloadStatus.COMPLETED,
+    }),
+    DownloadStatus.DOWNLOADING: frozenset({
+        DownloadStatus.PAUSED,
+        DownloadStatus.ERROR,
+        DownloadStatus.COMPLETED,
+    }),
+    DownloadStatus.PAUSED: frozenset({
+        DownloadStatus.DOWNLOADING,
+        DownloadStatus.ERROR,
+        DownloadStatus.COMPLETED,
+    }),
+    DownloadStatus.ERROR: frozenset({
+        DownloadStatus.DOWNLOADING,
+        DownloadStatus.PAUSED,
+        DownloadStatus.COMPLETED,
+    }),
+    DownloadStatus.COMPLETED: frozenset(),
+}
+
+
 class Video(db.Model):
     """Abstract base class for all video content"""
 
@@ -77,6 +102,21 @@ class Video(db.Model):
                 "polymorphic_on": cls.content_type
             }
         return {}
+
+    def validate_download_status_transition(self, status: DownloadStatus) -> None:
+        """Reject download status changes that violate the video lifecycle."""
+        if status == self.download_status:
+            return
+        if status not in _DOWNLOAD_STATUS_TRANSITIONS[self.download_status]:
+            raise ValueError(
+                "Cannot transition download status from "
+                f"{self.download_status.value} to {status.value}"
+            )
+
+    def transition_download_status(self, status: DownloadStatus) -> None:
+        """Change download status after validating the lifecycle transition."""
+        self.validate_download_status_transition(status)
+        self.download_status = status
     
     def to_dict(self) -> dict:
         """Convert to dictionary for API responses"""

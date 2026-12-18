@@ -197,6 +197,54 @@ class TestVideoServiceQueries:
 
 class TestVideoServiceStatusAndFiles:
 
+    def test_downloading_video_can_be_paused_and_resumed(
+        self, movie_service, created_movie
+    ):
+        movie_service.update_download_progress(
+            created_movie["id"],
+            25.0,
+            DownloadStatus.DOWNLOADING,
+        )
+        torrent_manager = Mock()
+        torrent_manager.pause_download.return_value = True
+        torrent_manager.resume_download.return_value = True
+        movie_service.torrent_manager = torrent_manager
+
+        assert movie_service.pause_download(created_movie["id"])["success"] is True
+        assert (
+            movie_service.get_by_id(created_movie["id"]).download_status
+            == DownloadStatus.PAUSED
+        )
+        assert movie_service.resume_download(created_movie["id"])["success"] is True
+        assert (
+            movie_service.get_by_id(created_movie["id"]).download_status
+            == DownloadStatus.DOWNLOADING
+        )
+
+    def test_completed_download_cannot_return_to_an_active_state(
+        self, movie_service, created_movie
+    ):
+        movie_service.complete_download(
+            created_movie["id"],
+            "/downloads/movie.mp4",
+        )
+        torrent_manager = Mock()
+        movie_service.torrent_manager = torrent_manager
+
+        with pytest.raises(ServiceError) as pause_error:
+            movie_service.pause_download(created_movie["id"])
+        with pytest.raises(ServiceError) as resume_error:
+            movie_service.resume_download(created_movie["id"])
+
+        assert pause_error.value.status_code == 409
+        assert resume_error.value.status_code == 409
+        torrent_manager.pause_download.assert_not_called()
+        torrent_manager.resume_download.assert_not_called()
+        assert (
+            movie_service.get_by_id(created_movie["id"]).download_status
+            == DownloadStatus.COMPLETED
+        )
+
     def test_complete_download_updates_status_and_progress(
         self, movie_service, created_movie
     ):

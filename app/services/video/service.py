@@ -76,24 +76,29 @@ class VideoService(ABC):
             raise ServiceError(404, ERROR_MESSAGES["VIDEO_NOT_FOUND"])
         return video
 
+    @staticmethod
+    def _validate_download_status_transition(
+        video: Video,
+        status: DownloadStatus,
+    ) -> None:
+        try:
+            video.validate_download_status_transition(status)
+        except ValueError as error:
+            raise ServiceError(409, str(error)) from error
+
     def _update_download_state(
         self,
-        video_id: int,
+        video: Video,
         status: Optional[DownloadStatus],
         **data,
-    ) -> Optional[Video]:
-        """Update a video and optionally change its download status."""
-        video: Optional[Video] = self._call_dao(
-            lambda: self.dao.get_by_id(video_id)
-        )
-        if not video:
-            return None
-        update_data: dict = dict(data)
+    ) -> Video:
+        """Apply a domain status transition and persist download data."""
         if status is not None:
-            update_data["download_status"] = status
-        return self._call_dao(
-            lambda: self.dao.update(video, **update_data)
-        )
+            self._validate_download_status_transition(video, status)
+            video.transition_download_status(status)
+        for key, value in data.items():
+            setattr(video, key, value)
+        return self._call_dao(lambda: self.dao.update(video))
 
     def update_download_progress(
         self,
@@ -110,14 +115,12 @@ class VideoService(ABC):
         Returns:
             Updated video
         """
-        updated: Optional[Video] = self._update_download_state(
-            video_id,
+        video = self._get_video_or_raise(video_id)
+        return self._update_download_state(
+            video,
             status,
             download_progress=progress,
         )
-        if not updated:
-            raise ServiceError(404, ERROR_MESSAGES["VIDEO_NOT_FOUND"])
-        return updated
     
     def complete_download(
         self,
@@ -132,15 +135,13 @@ class VideoService(ABC):
         Returns:
             Updated video
         """
-        updated: Optional[Video] = self._update_download_state(
-            video_id,
+        video = self._get_video_or_raise(video_id)
+        return self._update_download_state(
+            video,
             DownloadStatus.COMPLETED,
             file_path=file_path,
             download_progress=100.0
         )
-        if not updated:
-            raise ServiceError(404, ERROR_MESSAGES["VIDEO_NOT_FOUND"])
-        return updated
     
     def update(self, video_id: int, data: dict) -> Optional[dict]:
         """Update a video"""
@@ -243,10 +244,11 @@ class VideoService(ABC):
         )
         if not video or not video.selected_torrent_hash:
             return None
+        self._validate_download_status_transition(video, DownloadStatus.PAUSED)
         success: bool = self.torrent_manager.pause_download(video.selected_torrent_hash)
         LOGGER.debug("%s: pause_download video_id=%s %s", self.__class__.__name__, video_id, "ok" if success else "failed")
         if success:
-            self._update_download_state(video_id, DownloadStatus.PAUSED)
+            self._update_download_state(video, DownloadStatus.PAUSED)
         return {"message": "Download paused" if success else "Failed to pause", "success": success}
     
     def resume_download(self, video_id: int) -> Optional[dict]:
@@ -256,9 +258,10 @@ class VideoService(ABC):
         )
         if not video or not video.selected_torrent_hash:
             return None
+        self._validate_download_status_transition(video, DownloadStatus.DOWNLOADING)
         success: bool = self.torrent_manager.resume_download(video.selected_torrent_hash)
         if success:
-            self._update_download_state(video_id, DownloadStatus.DOWNLOADING)
+            self._update_download_state(video, DownloadStatus.DOWNLOADING)
         return {
             "message": "Download resumed" if success else "Failed to resume",
             "success": success,
